@@ -32,6 +32,7 @@ export interface SportsScheduleProps {
 // one loads (owner: tabs from the client's cache, not a wait on the server).
 let lastAnswer: SportsAnswer | null | undefined;
 let lastChannels = new Map<string, MediaItem>();
+let lastList: MediaItem[] | null = null;
 
 const SportsView: React.FC<SportsViewProps> = ({ onPlayChannel, onFindChannel }) => {
   const Schedule = usePart('SportsSchedule', ClassicSportsSchedule);
@@ -50,10 +51,18 @@ const SportsView: React.FC<SportsViewProps> = ({ onPlayChannel, onFindChannel })
     try {
       const [a, list] = await Promise.all([getSports(30, fresh), allChannels().catch(() => [] as MediaItem[])]);
       if (id !== requestId.current) return;
-      setAnswer(a);
-      lastAnswer = a;
-      lastChannels = new Map(list.map((c) => [String(c.id), c]));
-      setChannels(lastChannels);
+      // A refresh that brings nothing new changes nothing (no redraw of every game).
+      const same = !!a && !!lastAnswer && a.updatedAt !== null && a.updatedAt === lastAnswer.updatedAt && a.loading === lastAnswer.loading;
+      if (!same) {
+        setAnswer(a);
+        lastAnswer = a;
+      }
+      // The channel list is cached (utils/channelList): rebuild its lookup only when it changed.
+      if (list !== lastList) {
+        lastList = list;
+        lastChannels = new Map(list.map((c) => [String(c.id), c]));
+        setChannels(lastChannels);
+      }
     } catch {
       if (id === requestId.current) setError(true);
     }

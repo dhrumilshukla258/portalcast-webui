@@ -105,7 +105,6 @@
     --ui-toast-fg: var(--color-fg);
     --ui-toast-border: var(--color-line);
     --ui-toast-blur: none;
-    --ui-toast-motion: slide;
     --ui-player-panel-bg: var(--console-overlay);
     --ui-player-panel-border: var(--color-line);
     --ui-player-panel-blur: none;

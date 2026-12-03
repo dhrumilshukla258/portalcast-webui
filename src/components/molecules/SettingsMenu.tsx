@@ -26,6 +26,10 @@ const SUBTITLE_LANGUAGES: [string, string][] = [
   ['ms', 'Malay'], ['sv', 'Swedish'], ['no', 'Norwegian'], ['da', 'Danish'], ['fi', 'Finnish'], ['ro', 'Romanian'],
 ];
 
+// A title's other versions, once per title per visit (each open asked the server again).
+const versionsCache = new Map<string, DiscoverVariant[]>();
+const NO_VERSIONS: DiscoverVariant[] = [];
+
 export const SettingsMenu = React.memo(() => {
   const {
     isSettingsMenuOpen,
@@ -54,13 +58,17 @@ export const SettingsMenu = React.memo(() => {
   // Version: the movie's other versions (Discover variants), to switch to from the same place.
   const openTitle = useOpenTitle();
   const catalogId = item && !seriesItem && isContentId(String(item.catalogId ?? '')) ? String(item.catalogId) : null;
-  const [versions, setVersions] = React.useState<DiscoverVariant[]>([]);
+  // Asked once per title (versionsCache), when the menu first opens for it.
+  const [versions, setVersions] = React.useState<DiscoverVariant[]>(() => (catalogId && versionsCache.get(catalogId)) || NO_VERSIONS);
   React.useEffect(() => {
+    if (!catalogId) return setVersions(NO_VERSIONS);
+    const known = versionsCache.get(catalogId);
+    if (known) return setVersions(known);
+    if (!isSettingsMenuOpen) return;
     let cancelled = false;
-    setVersions([]);
-    if (!catalogId || !isSettingsMenuOpen) return;
     getDiscoverVariants(catalogId)
       .then((v) => {
+        versionsCache.set(catalogId, v);
         if (!cancelled) setVersions(v);
       })
       .catch(() => {});

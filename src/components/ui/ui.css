@@ -116,7 +116,6 @@
     --ui-toast-info: #3b82f6;
     --ui-toast-progress: linear-gradient(90deg, #3b82f6, #8b5cf6);
     --ui-toast-progress-display: block;
-    --ui-toast-motion: bounce;
     /* Glass (.ui-glass): bars and menus over the content. Classic: no blur. */
     --ui-glass-bg: rgb(11 17 32 / 0.95);
     --ui-glass-blur: none;
