@@ -654,6 +654,11 @@ html:is([data-theme='minimal'], [data-theme='console']) .row-step > svg { width:
 .channel-list [data-focusable='true'].focused {
   transform: scale(1.01) !important;
 }
+/* Classic's focused episode in the player's list: its own blue-to-indigo, as before. */
+html[data-theme='classic'] .ui-selected-episode {
+  background: linear-gradient(to right, #2563eb, #4f46e5) !important;
+  box-shadow: 0 10px 15px -3px rgb(59 130 246 / 0.2), 0 4px 6px -4px rgb(59 130 246 / 0.2) !important;
+}
 .channel-list [data-focusable='true'].focused h3 {
   font-weight: 700;
 }
@@ -857,4 +862,10 @@ html:is([data-theme='minimal'], [data-theme='console']) .row-step > svg { width:
 }
 html:not([data-theme='classic']) .ui-player-scrim {
   background: linear-gradient(to top, rgba(0, 0, 0, calc(0.92 * var(--ui-glass-opacity-scale, 1))) 0%, rgba(0, 0, 0, calc(0.55 * var(--ui-glass-opacity-scale, 1))) 45%, rgba(0, 0, 0, 0) 100%);
+}
+
+/* Admin in Classic: its accents were blue-400 text on blue-500 tints before they became the
+   accent token (Classic's sky-400). Admin is a page of its own (route /admin), dialogs included. */
+html[data-theme='classic'].pc-admin {
+  --color-accent: var(--color-blue-400);
 }

@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, LogOut, LayoutDashboard, Users, Film, Satellite, Server } from 'lucide-react';
 import ProfileManager from '@/components/organisms/admin/ProfileManager';
 import { useAuth } from '@/context/AuthContext';
@@ -74,6 +74,11 @@ interface AdminProps {
 }
 
 const Admin: React.FC<AdminProps> = ({ onBack }) => {
+  // Marks the page as Admin (ui.css .pc-admin): Classic keeps its blue there, its dialogs too.
+  useEffect(() => {
+    document.documentElement.classList.add('pc-admin');
+    return () => document.documentElement.classList.remove('pc-admin');
+  }, []);
   const { logout } = useAuth();
   const [place, setPlace] = useState<AdminTarget>(savedPlace);
 

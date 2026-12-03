@@ -152,7 +152,7 @@ const EpisodeOverlay = forwardRef<EpisodeOverlayRef, EpisodeOverlayProps>(
                 onClick={() => onEpisodeSelect(ep)}
                 className={`group flex cursor-pointer flex-col rounded-xl border p-3 text-left transition-all duration-200 ${
                   isItemFocused
-                    ? 'ui-selected scale-[1.01]'
+                    ? 'ui-selected ui-selected-episode scale-[1.01]'
                     : isItemPlaying
                       ? 'bg-accent/10 text-accent border-accent/40'
                       : 'bg-white/5 text-fg-soft border-white/5 hover:bg-interaction hover:text-fg'
