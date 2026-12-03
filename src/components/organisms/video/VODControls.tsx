@@ -119,12 +119,8 @@ export const VODControls = React.memo(() => {
 
   return (
     <div
-      className="pointer-events-auto absolute bottom-0 left-0 right-0 px-4 pb-3 pt-24 md:px-14 md:pb-8 md:pt-40"
-      style={{
-        // Tall and soft: the picture shows through above the text.
-        background:
-          'linear-gradient(to top, rgba(0,0,0,calc(0.92 * var(--ui-glass-opacity-scale, 1))) 0%, rgba(0,0,0,calc(0.55 * var(--ui-glass-opacity-scale, 1))) 45%, transparent 100%)',
-      }}
+      // Tall and soft: the picture shows through above the text (ui.css .ui-player-scrim).
+      className="ui-player-scrim pointer-events-auto absolute bottom-0 left-0 right-0 px-4 pb-3 pt-24 md:px-14 md:pb-8 md:pt-40"
     >
       <Controls.Group className="w-full">
         {title && (

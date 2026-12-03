@@ -519,14 +519,17 @@ html:is([data-theme='minimal'], [data-theme='console']) .pc-glass-header-host {
 html:is([data-theme='minimal'], [data-theme='console']) .pc-glass-header-host > main {
   padding-top: var(--chrome-top);
 }
+/* Flat, not nested: `&` under a selector list becomes :is() that Chrome 68 cannot read
+   (scripts/old-browser-css-check.mjs). */
 html:is([data-theme='minimal'], [data-theme='console']) :where(.app-bg main) :is(#app-content-scroll, .tv-page) {
   margin-top: calc(-1 * var(--chrome-top));
   height: calc(100% + var(--chrome-top));
-  &::before, &::after { content: ''; display: block; }
-  &::before { height: var(--chrome-top); }
-  &::after { height: var(--chrome-bottom); }
-  & > .sticky.top-0 { top: var(--chrome-top); }
 }
+html:is([data-theme='minimal'], [data-theme='console']) :where(.app-bg main) :is(#app-content-scroll, .tv-page)::before,
+html:is([data-theme='minimal'], [data-theme='console']) :where(.app-bg main) :is(#app-content-scroll, .tv-page)::after { content: ''; display: block; }
+html:is([data-theme='minimal'], [data-theme='console']) :where(.app-bg main) :is(#app-content-scroll, .tv-page)::before { height: var(--chrome-top); }
+html:is([data-theme='minimal'], [data-theme='console']) :where(.app-bg main) :is(#app-content-scroll, .tv-page)::after { height: var(--chrome-bottom); }
+html:is([data-theme='minimal'], [data-theme='console']) :where(.app-bg main) :is(#app-content-scroll, .tv-page) > .sticky.top-0 { top: var(--chrome-top); }
 
 /* A small target over the middle of the artwork leaves the rest of the edge poster clickable. */
 html:is([data-theme='minimal'], [data-theme='console']) .row-step {
@@ -841,4 +844,14 @@ html:is([data-theme='minimal'], [data-theme='console']) .row-step > svg { width:
 .no-flexgap .ui-chip[data-variant='pick'] > * + *,
 .no-flexgap .ui-toast-body > * + * {
   margin-left: var(--pc-gx, 0);
+}
+
+/* The player's controls scrim (VODControls). Classic's gradient; themes scale its darkness
+   with --ui-glass-opacity-scale in a rule of their own, so a browser that cannot read calc()
+   inside rgba() drops only that and keeps Classic's (an inline style would lose it all). */
+.ui-player-scrim {
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0.55) 45%, rgba(0, 0, 0, 0) 100%);
+}
+html:not([data-theme='classic']) .ui-player-scrim {
+  background: linear-gradient(to top, rgba(0, 0, 0, calc(0.92 * var(--ui-glass-opacity-scale, 1))) 0%, rgba(0, 0, 0, calc(0.55 * var(--ui-glass-opacity-scale, 1))) 45%, rgba(0, 0, 0, 0) 100%);
 }

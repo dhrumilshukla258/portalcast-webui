@@ -375,7 +375,11 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
     setCwRefreshKey((k) => k + 1);
   }, [fetchRecommendations, discoverActiveType, setCwRefreshKey]);
 
-  // More Like This on a detail page opens titles the way a person's page does.
+  // More Like This on a detail page opens titles the way a person's page does. The playing
+  // title is read through a ref: the context (and every card using it) stays the same object
+  // while playback moves from title to title.
+  const currentItemRef = React.useRef(currentItem);
+  currentItemRef.current = currentItem;
   const openTitle = React.useMemo(
     () => ({
       open: (item: MediaItem) => void openPersonTitle(item),
@@ -388,14 +392,14 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
             id: String(version.id).replace(/^movie_/, ''),
             catalogId: String(version.id),
             category_id: version.category ?? '*',
-            title: currentItem?.title || version.title,
+            title: currentItemRef.current?.title || version.title,
             is_playable_movie: true,
           } as MediaItem,
           at
         ),
       loadingItemId: discoverLoadingItemId,
     }),
-    [openPersonTitle, openDiscoverItem, startPlayback, currentItem, discoverLoadingItemId]
+    [openPersonTitle, openDiscoverItem, startPlayback, discoverLoadingItemId]
   );
 
   const openSearchPage = useCallback(() => {

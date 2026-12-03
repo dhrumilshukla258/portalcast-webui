@@ -254,15 +254,17 @@ html[data-theme='console'] [data-ui='title-action'] { border-radius: 999px; }
 /* Use the same feedback on the surfaces people move between. No tracking, pulsing, or
    always-on blur. A focused control has an outline even if the artwork behind it is bright. */
 html[data-theme='console'] .row-step { color: var(--color-fg); background-color: var(--console-overlay); box-shadow: inset 0 0 0 1px var(--color-line-strong); }
-html[data-theme='console'] :is(.ui-glass button, .ui-button, .ui-chip, .row-step,
-  [data-ui='console-card'] button, [data-ui='title-action'], .vod-controls-buttons-row button, .ui-player-button):not(:disabled) {
+/* Flat rules, not nested under the list: Lightning CSS lowers `&` under a selector list into
+   :is(), which postcss/legacy-fallbacks.mjs then cannot spell out for Chrome 68 (the TVs). */
+html[data-theme='console'] :is(.ui-glass button, .ui-button, .ui-chip, .row-step, [data-ui='console-card'] button, [data-ui='title-action'], .vod-controls-buttons-row button, .ui-player-button):not(:disabled) {
   transition: scale var(--console-settle), background-color var(--console-settle), color var(--console-settle), box-shadow var(--console-settle);
-  @media (hover: hover) and (pointer: fine) {
-    &:hover:where(:not(:active,:focus-visible,.focused)) { box-shadow: var(--console-hover-light); }
-  }
-  &:is(:focus-visible, .focused) { outline: 2px solid var(--color-focus); outline-offset: 2px; box-shadow: var(--ui-focus-glow); }
-  &:active { scale: var(--console-press-scale); box-shadow: var(--console-press-light); transition-duration: 65ms; }
 }
+@media (hover: hover) and (pointer: fine) {
+  html[data-theme='console'] :is(.ui-glass button, .ui-button, .ui-chip, .row-step, [data-ui='console-card'] button, [data-ui='title-action'], .vod-controls-buttons-row button, .ui-player-button):not(:disabled):hover:not(:active):not(.focused):not(:focus-visible) { box-shadow: var(--console-hover-light); }
+}
+html[data-theme='console'] :is(.ui-glass button, .ui-button, .ui-chip, .row-step, [data-ui='console-card'] button, [data-ui='title-action'], .vod-controls-buttons-row button, .ui-player-button):not(:disabled).focused { outline: 2px solid var(--color-focus); outline-offset: 2px; box-shadow: var(--ui-focus-glow); }
+html[data-theme='console'] :is(.ui-glass button, .ui-button, .ui-chip, .row-step, [data-ui='console-card'] button, [data-ui='title-action'], .vod-controls-buttons-row button, .ui-player-button):not(:disabled):focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; box-shadow: var(--ui-focus-glow); }
+html[data-theme='console'] :is(.ui-glass button, .ui-button, .ui-chip, .row-step, [data-ui='console-card'] button, [data-ui='title-action'], .vod-controls-buttons-row button, .ui-player-button):not(:disabled):active { scale: var(--console-press-scale); box-shadow: var(--console-press-light); transition-duration: 65ms; }
 @media (hover: hover) and (pointer: fine) {
   html[data-theme='console'] header nav button:not([aria-current]):hover {
     color: var(--color-fg); background-color: var(--color-panel-raised);
