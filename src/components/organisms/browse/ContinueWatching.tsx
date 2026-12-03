@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import type { MediaItem } from '@/types';
 import { downsize, AMBIENT_BACKDROP } from '@/utils/imageSize';
 import { continueItemsOf, type ProgressEntry } from '@/utils/continueItems';
@@ -150,15 +150,17 @@ const ContinueWatching: React.FC<ContinueWatchingProps> = ({ onClick, progressRe
     [onProgressChanged]
   );
 
-  // One pair of handlers per item, kept while the list's handlers stay the same, so a card's
-  // memo holds when the row redraws.
-  const handlers = useMemo(() => new WeakMap<MediaItem, { remove: () => void; removeNow: () => void }>(), [handleDismiss]);
+  // One pair of handlers per item for as long as the item lives, so a card's memo holds when the
+  // row redraws; they call the latest handleDismiss through a ref.
+  const dismissRef = useRef(handleDismiss);
+  dismissRef.current = handleDismiss;
+  const [handlers] = useState(() => new WeakMap<MediaItem, { remove: () => void; removeNow: () => void }>());
   const handlersOf = (item: MediaItem) => {
     let h = handlers.get(item);
     if (!h) {
       h = {
         remove: () => setConfirming({ id: String(item.id), title: String(item.title || item.name || 'this title') }),
-        removeNow: () => void handleDismiss(String(item.id)),
+        removeNow: () => void dismissRef.current(String(item.id)),
       };
       handlers.set(item, h);
     }
