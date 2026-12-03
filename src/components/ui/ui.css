@@ -639,7 +639,10 @@ html:is([data-theme='minimal'], [data-theme='console']) .row-step > svg { width:
   transform: scale(var(--ui-focus-scale)) !important;
   border-color: var(--ui-focus-border) !important;
   box-shadow: var(--ui-focus-glow) !important;
-  transition: all var(--ui-focus-duration) var(--ui-ease);
+  /* The zoom animates (on the compositor); the glow comes at once: fading a blurred shadow in
+     repaints the tile every frame of every key press, which old TVs drop frames on. (Was
+     `all`, which also animated whatever else a focus changes.) */
+  transition: transform var(--ui-focus-duration) var(--ui-ease), border-color var(--ui-focus-duration) var(--ui-ease);
 }
 .ui-selected,
 .channel-list [data-focusable='true'].focused {
