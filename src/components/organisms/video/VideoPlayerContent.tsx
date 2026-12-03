@@ -158,6 +158,9 @@ const VideoPlayerContent: React.FC = () => {
   const tvChannelListRef = useRef<TvChannelListRef>(null);
   const episodeOverlayRef = useRef<EpisodeOverlayRef>(null);
   const speedBannerRef = useRef<HTMLDivElement>(null);
+  // A click's pause, held a moment in case it becomes a double-click (fullscreen).
+  const clickPause = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(clickPause.current), []);
 
   const { showExitToast } = useTVRemoteNavigation(
     tvChannelListRef,
@@ -297,9 +300,13 @@ const VideoPlayerContent: React.FC = () => {
             className="absolute inset-0 z-10 touch-none"
             onTouchStart={handleTouchStart}
             onTouchEnd={handleTouchEnd}
-            onClick={() => {
+            onClick={(e) => {
               if (isTizen || Date.now() - lastTouchTime.current < 500) return;
-              remote.togglePaused();
+              // Wait a moment: a second click makes it a double-click (fullscreen, on the
+              // player above), which must not pause and resume on the way.
+              window.clearTimeout(clickPause.current);
+              if (e.detail > 1) return;
+              clickPause.current = window.setTimeout(() => remote.togglePaused(), 250);
             }}
           />
 

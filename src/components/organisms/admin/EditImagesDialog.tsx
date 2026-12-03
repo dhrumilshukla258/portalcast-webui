@@ -93,7 +93,7 @@ const EditImagesDialog: React.FC<{ contentId: string; title: string; onClose: ()
   const choices = data?.choices[active.list] ?? [];
 
   return (
-    <Dialog open onClose={onClose} labelledBy="edit-images-title" className="flex max-h-[92vh] max-w-5xl flex-col overflow-hidden p-0">
+    <Dialog open onClose={onClose} dismissOnBackdrop={false} labelledBy="edit-images-title" className="flex max-h-[92vh] max-w-5xl flex-col overflow-hidden p-0">
       <div className="flex items-center justify-between border-b border-line px-5 py-3">
         <h2 id="edit-images-title" className="truncate text-lg font-black text-fg">Edit images · {title}</h2>
         <button type="button" onClick={onClose} className="rounded p-1 text-fg-muted hover:bg-panel-hover" aria-label="Close">

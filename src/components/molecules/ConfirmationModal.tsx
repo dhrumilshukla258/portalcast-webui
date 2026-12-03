@@ -49,13 +49,12 @@ const ConfirmationModal: React.FC<
       if (showInput && (e.target as HTMLElement).tagName === 'INPUT') {
         onConfirm();
       }
-    } else if (e.key === 'Escape') {
-      onCancel();
     }
+    // Escape: Dialog closes it (once).
   };
 
   return (
-    <Dialog open={isOpen} onClose={onCancel} labelledBy="modal-title">
+    <Dialog open={isOpen} onClose={onCancel} labelledBy="modal-title" dismissOnBackdrop={false}>
       <div onKeyDown={handleKeyDown}>
         <h3 id="modal-title" className="mb-2 text-xl font-bold text-fg">
           {title}

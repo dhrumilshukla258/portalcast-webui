@@ -76,7 +76,7 @@ const MergeTitleDialog: React.FC<{ contentId: string; onClose: () => void; onCha
   if (!info) return null;
   const others = (results ?? []).filter((r) => r.id !== contentId);
   return (
-    <Dialog open onClose={onClose} labelledBy="merge-title-heading" className="max-h-[90vh] max-w-2xl p-5">
+    <Dialog open onClose={onClose} dismissOnBackdrop={false} labelledBy="merge-title-heading" className="max-h-[90vh] max-w-2xl p-5">
       <div className="mb-1 flex items-center justify-between">
         <h2 id="merge-title-heading" className="text-lg font-black text-fg">Merge with…</h2>
         <button type="button" data-focusable="true" onClick={onClose} className="rounded p-1 text-fg-muted hover:bg-panel-hover" aria-label="Close">

@@ -354,6 +354,9 @@ export function useTVRemoteNavigation(
         case 32: // Space
         case 75: // K
           if (e.metaKey || e.ctrlKey || e.altKey || (e.keyCode === 32 && isMenuOpen)) break;
+          // Space on a focused button presses that button (the browser's own), as it does
+          // everywhere else; K still plays and pauses from anywhere.
+          if (e.keyCode === 32 && t && (t.tagName === 'BUTTON' || t.getAttribute('role') === 'button')) break;
           e.preventDefault();
           remote.togglePaused();
           break;

@@ -57,7 +57,7 @@ export const FixMatchDialog: React.FC<{
     }
   };
   return (
-    <Dialog open onClose={onClose} labelledBy="fix-match-title" className="max-h-[90vh] max-w-2xl p-5">
+    <Dialog open onClose={onClose} dismissOnBackdrop={false} labelledBy="fix-match-title" className="max-h-[90vh] max-w-2xl p-5">
       <div className="mb-1 flex items-center justify-between">
         <h2 id="fix-match-title" className="text-lg font-black text-fg">Fix match</h2>
         <button type="button" onClick={onClose} className="rounded p-1 text-fg-muted hover:bg-panel-hover" aria-label="Close">
