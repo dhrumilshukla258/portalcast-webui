@@ -89,6 +89,14 @@
     --ui-selected-shadow: inset 3px 0 var(--color-accent);
     --ui-focus-ring: var(--color-focus);
     --ui-focus-scale: 1;
+    /* The player's focused control and timeline (VideoPlayerContent.css, VODControls). */
+    --ui-body-bg: var(--color-page);
+    --ui-player-focus-scale: var(--ui-focus-scale);
+    --ui-player-focus-bg: var(--ui-player-button-hover-bg);
+    --ui-player-focus-ring: var(--ui-focus-ring);
+    --ui-player-focus-glow: var(--ui-focus-border);
+    --ui-player-fill: var(--ui-accent-bg);
+    --ui-player-fill-focused: var(--ui-accent-bg);
     --ui-focus-border: var(--color-focus);
     --ui-focus-glow: 0 0 0 2px var(--color-page), 0 3px 14px var(--console-bloom);
     --ui-focus-offset: 2px;

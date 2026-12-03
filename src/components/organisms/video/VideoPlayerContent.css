@@ -103,18 +103,18 @@ media-player [data-focusable="true"].focused {
 media-player button[data-focusable="true"].focused:not([data-control="settings-item"]) {
   outline: none !important;
   box-shadow:
-    0 0 0 2px var(--ui-focus-ring),
-    0 0 14px var(--ui-focus-border) !important;
-  background-color: var(--ui-player-button-hover-bg) !important;
-  transform: scale(var(--ui-focus-scale)) !important;
+    0 0 0 2px var(--ui-player-focus-ring),
+    0 0 14px var(--ui-player-focus-glow) !important;
+  background-color: var(--ui-player-focus-bg) !important;
+  transform: scale(var(--ui-player-focus-scale)) !important;
   transition: transform var(--ui-focus-duration) var(--ui-ease), background-color var(--ui-duration) var(--ui-ease) !important;
   z-index: 10;
 }
 
 /* 3. Settings Dropdown Items: Left border accent & background highlight (no scaling) */
 media-player button[data-control="settings-item"].focused {
-  background-color: var(--ui-player-button-hover-bg) !important;
-  border-left: 3px solid var(--ui-focus-ring) !important;
+  background-color: var(--ui-player-focus-bg) !important;
+  border-left: 3px solid var(--ui-player-focus-ring) !important;
   padding-left: 9px !important; /* Offset padding to prevent text from shifting */
   transition: background-color 0.2s ease, border-color 0.2s ease !important;
 }
@@ -127,9 +127,9 @@ media-player [data-control="seekbar"].focused {
 
 /* The played part of the timeline (VODControls' TrackFill, .ui-accent) lights up and glows
    when the timeline is focused. */
-media-player [data-control="seekbar"].focused .ui-accent {
-  filter: brightness(1.2);
-  box-shadow: 0 0 10px 4px var(--ui-focus-border) !important;
+media-player [data-control="seekbar"].focused .ui-player-fill {
+  background: var(--ui-player-fill-focused) !important;
+  box-shadow: 0 0 10px 4px var(--ui-player-focus-glow) !important;
 }
 
 

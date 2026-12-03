@@ -51,8 +51,9 @@ function stored(): ThemeId {
 function apply(id: ThemeId): void {
   document.documentElement.setAttribute('data-theme', TV ? 'classic' : id);
   if (TV) document.documentElement.setAttribute('data-tv-theme', id);
-  // The browser's own bar (phones, the installed app) in the page's colour.
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEMES.find((t) => t.id === id)!.swatch.page);
+  // The browser's own bar (phones, the installed app) in the page's colour (Classic: the bar
+  // colour it has always had).
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', id === 'classic' ? '#111827' : THEMES.find((t) => t.id === id)!.swatch.page);
 }
 
 // A theme's own files load only when it is picked: its stylesheet and, on the web, the parts it

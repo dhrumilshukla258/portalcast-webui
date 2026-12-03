@@ -294,7 +294,7 @@ export const VODControls = React.memo(() => {
               style={{ width: 'var(--slider-progress)' }}
             />
             <TimeSlider.TrackFill
-              className="ui-accent absolute h-full rounded-full"
+              className="ui-player-fill absolute h-full rounded-full"
               style={{ width: 'var(--slider-fill)' }}
             />
 

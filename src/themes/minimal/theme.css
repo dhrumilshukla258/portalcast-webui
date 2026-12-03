@@ -104,6 +104,14 @@
     --ui-focus-duration: 0.35s;
     /* Posters already lift inside their slot (MinimalCard); growing past it gets clipped. */
     --ui-focus-scale: 1;
+    /* The player's focused control and timeline (VideoPlayerContent.css, VODControls). */
+    --ui-body-bg: var(--color-page);
+    --ui-player-focus-scale: var(--ui-focus-scale);
+    --ui-player-focus-bg: var(--ui-player-button-hover-bg);
+    --ui-player-focus-ring: var(--ui-focus-ring);
+    --ui-player-focus-glow: var(--ui-focus-border);
+    --ui-player-fill: var(--ui-accent-bg);
+    --ui-player-fill-focused: var(--ui-accent-bg);
     --ui-selected-bg: rgb(255 255 255 / 0.16);
     --ui-selected-fg: #fff;
     --ui-selected-shadow: none;

@@ -42,6 +42,15 @@ const MinimalHeader: React.FC<HeaderProps> = React.memo((p) => {
   const [showThemes, setShowThemes] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  // Marks the header's container (ui.css .pc-glass-header-host) so the page under it leaves
+  // room for it: the same as :has(> header), which Chrome before 105 and iOS before 15.4 lack.
+  const headerRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const host = headerRef.current?.parentElement;
+    if (!host) return;
+    host.classList.add('pc-glass-header-host');
+    return () => host.classList.remove('pc-glass-header-host');
+  }, []);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -102,7 +111,7 @@ const MinimalHeader: React.FC<HeaderProps> = React.memo((p) => {
 
   return (
     <>
-      <header className="ui-glass absolute inset-x-0 top-0 z-50">
+      <header ref={headerRef} className="ui-glass absolute inset-x-0 top-0 z-50">
         <div className="relative flex h-14 items-center justify-between gap-3 px-4 sm:h-16 sm:px-8">
           <div className="flex min-w-0 items-center gap-2">
             {p.historyLength > 0 && !p.streamUrl && (

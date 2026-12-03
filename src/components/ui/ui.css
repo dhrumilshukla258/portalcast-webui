@@ -81,9 +81,18 @@
     --ui-focus-duration: 0.2s;
     --ui-focus-scale: 1.03;
     /* Selected: the picked entry of a list (.ui-selected: the channel on; a focused channel row). */
-    --ui-selected-bg: linear-gradient(90deg, var(--color-portalcast-light), var(--color-portalcast-dark));
+    /* Classic: the blue gradient the channel list has always used. */
+    --ui-selected-bg: linear-gradient(90deg, #3b82f6 0%, #1d4ed8 100%);
     --ui-selected-fg: #fff;
-    --ui-selected-shadow: 0 4px 12px rgba(0, 114, 255, 0.3);
+    --ui-selected-shadow: 0 4px 12px rgba(29, 78, 216, 0.3);
+    /* The player's focused control (VideoPlayerContent.css): Classic's strong ring and zoom,
+       for a remote across the room; its timeline fill (VODControls). Themes set their own. */
+    --ui-player-focus-scale: 1.15;
+    --ui-player-focus-bg: rgba(255, 255, 255, 0.15);
+    --ui-player-focus-ring: rgba(59, 130, 246, 0.95);
+    --ui-player-focus-glow: rgba(59, 130, 246, 0.6);
+    --ui-player-fill: #3b82f6;
+    --ui-player-fill-focused: #60a5fa;
     /* Scrollbars (.custom-scrollbar). idle: the thumb when the pointer is elsewhere. */
     --ui-scrollbar-size: 6px;
     --ui-scrollbar-thumb: rgba(255, 255, 255, 0.2);
@@ -109,7 +118,8 @@
     --ui-toast-border: var(--color-slate-800);
     --ui-toast-radius: 1rem;
     --ui-toast-shadow: 0 8px 30px rgba(0, 0, 0, 0.4);
-    --ui-toast-blur: blur(10px);
+    /* Opaque card: a blur behind it would cost GPU (over video) and show nothing. */
+    --ui-toast-blur: none;
     --ui-toast-stripe: 4px;
     --ui-toast-success: var(--color-emerald-500);
     --ui-toast-error: var(--color-red-500);
@@ -503,9 +513,11 @@ html:is([data-theme='minimal'], [data-theme='console']) {
 @media (min-width: 880px) {
   html:is([data-theme='minimal'], [data-theme='console']) { --chrome-bottom: 0px; }
 }
-html:is([data-theme='minimal'], [data-theme='console']) div:has(> header.ui-glass) {
+html:is([data-theme='minimal'], [data-theme='console']) .pc-glass-header-host {
   padding-bottom: 0;
-  & > main { padding-top: var(--chrome-top); }
+}
+html:is([data-theme='minimal'], [data-theme='console']) .pc-glass-header-host > main {
+  padding-top: var(--chrome-top);
 }
 html:is([data-theme='minimal'], [data-theme='console']) :where(.app-bg main) :is(#app-content-scroll, .tv-page) {
   margin-top: calc(-1 * var(--chrome-top));
@@ -540,16 +552,17 @@ html:is([data-theme='minimal'], [data-theme='console']) .row-step > svg { width:
     backdrop-filter: var(--ui-glass-blur);
   }
 }
-/* No blur available, or Reduce Transparency on: solid panels. */
+/* No blur available, or Reduce Transparency on: solid panels. Themes only: Classic never blurs,
+   and its panels keep their gradient on old TVs (Chrome 68 has no backdrop-filter). */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .ui-glass,
-  .pc-panel {
+  html:not([data-theme='classic']) .ui-glass,
+  html:not([data-theme='classic']) .pc-panel {
     background: var(--color-panel);
   }
 }
 @media (prefers-reduced-transparency: reduce) {
-  .ui-glass,
-  .pc-panel {
+  html:not([data-theme='classic']) .ui-glass,
+  html:not([data-theme='classic']) .pc-panel {
     background: var(--color-panel);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
@@ -604,6 +617,12 @@ html:is([data-theme='minimal'], [data-theme='console']) .row-step > svg { width:
   [data-focusable='true']:focus:not(.focused) {
     outline: none;
   }
+  /* Tab from a keyboard still shows a ring. A rule of its own: a browser without
+     :focus-visible (Chrome 68 on the TVs) drops only this one. */
+  [data-focusable='true']:focus-visible:not(.focused) {
+    outline: 2px solid var(--ui-focus-ring);
+    outline-offset: 2px;
+  }
 }
 
 /* Focus and selection. !important: they win over a tile's own border, shadow and transform. */
@@ -628,6 +647,9 @@ html:is([data-theme='minimal'], [data-theme='console']) .row-step > svg { width:
 }
 .channel-list [data-focusable='true'].focused {
   transform: scale(1.01) !important;
+}
+.channel-list [data-focusable='true'].focused h3 {
+  font-weight: 700;
 }
 .channel-list [data-focusable='true'].focused h3,
 .channel-list [data-focusable='true'].focused span,
@@ -805,4 +827,18 @@ html:is([data-theme='minimal'], [data-theme='console']) .row-step > svg { width:
     transform-origin: 0 50%;
     animation: ui-guide-fill var(--guide-dur, 1ms) linear both;
   }
+}
+
+/* The played part of the player's timeline (VODControls TimeSlider.TrackFill). */
+@layer components {
+  .ui-player-fill { background: var(--ui-player-fill); }
+}
+
+/* No flex gap (Chrome < 84: the 2019-20 TVs, iOS < 14.1): legacy-fallbacks.mjs sets --pc-gx on
+   these pieces' children, but turns it into margins only under the .flex/.inline-flex
+   classes; these are flex by their own rule, so they get the margin here. */
+.no-flexgap .ui-button > * + *,
+.no-flexgap .ui-chip[data-variant='pick'] > * + *,
+.no-flexgap .ui-toast-body > * + * {
+  margin-left: var(--pc-gx, 0);
 }

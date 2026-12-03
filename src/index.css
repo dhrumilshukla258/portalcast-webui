@@ -80,8 +80,12 @@
   }
 }
 
+/* Classic's page behind everything, as it has always been (themes: their page colour). */
+:root {
+  --ui-body-bg: #020617;
+}
 body {
-  background-color: var(--color-page);
+  background-color: var(--ui-body-bg);
 }
 
 .cursor-none {
