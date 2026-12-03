@@ -1,0 +1,34 @@
+# kiln.toml for portalcast-webui: built offline on the kiln Linux worker (VM 104).
+# Node and every npm tarball come from the kiln vault; the step has no network.
+# Reference: docs/kiln-toml.md in the kiln repo ("npm" section).
+
+[project]
+name = "portalcast-webui"
+
+[toolchains]
+node = "26.14.0"                  # per host: node-26.14.0-<host triple> (nodejs.org, SHASUMS256-checked)
+portalcast-webui-npm = "1"        # every tarball in package-lock.json (linux x64 glibc), as npm's cache
+
+[platform.linux]
+needs = ["linux"]
+toolchains = ["node", "portalcast-webui-npm"]
+path = ["${toolchain.node}/bin"]  # node, npm, npx
+build = [
+  "npm ci --offline --ignore-scripts",
+  "npx tsc -b",
+  "npx vite build",
+]
+outputs = ["dist/**"]
+
+[platform.linux.env]
+npm_config_cache = "${toolchain.portalcast-webui-npm}"   # tarballs found by integrity, offline
+npm_config_offline = "true"
+npm_config_registry = "http://127.0.0.1:9"               # any registry request fails at once
+npm_config_logs_max = "0"                                 # npm writes nothing into the cache
+npm_config_update_notifier = "false"
+npm_config_audit = "false"
+npm_config_fund = "false"
+
+# A new package-lock.json needs a new vault version (portalcast-webui-npm-2): ask rumble,
+# or run `kiln vault add-npm portalcast-webui-npm-<n> package-lock.json --os linux --cpu x64 --libc glibc`
+# where you have vault rights.
