@@ -1,10 +1,10 @@
-import { forwardRef, useEffect, useImperativeHandle, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import type { MediaItem, ChannelGroup, EPG_List } from '@/types';
 import TvChannelListCard from '@/components/molecules/TvChannelListCard';
 import CategoryIcon from '@/components/atoms/CategoryIcon';
 import WhatsOn from '@/components/organisms/channels/WhatsOn';
 import { CirclePlay } from 'lucide-react';
-import { titleCase } from '@/utils/channelRow';
+import { rowGuides, titleCase } from '@/utils/channelRow';
 import { useResizableWidth } from '@/hooks/useResizableWidth';
 import { useChannelListNav } from '@/hooks/useChannelListNav';
 
@@ -27,6 +27,8 @@ interface TvChannelListProps {
   epgData?: Record<string, EPG_List[]>;
 }
 
+const NONE: string[] = [];
+
 const TvChannelList = forwardRef<TvChannelListRef, TvChannelListProps>(
   (
     {
@@ -37,24 +39,23 @@ const TvChannelList = forwardRef<TvChannelListRef, TvChannelListProps>(
       currentItemId,
       showCloseButton = true,
       isOverlay = false,
-      favorites = [],
-      recentChannels = [],
+      favorites = NONE,
+      recentChannels = NONE,
       providerKey = 'default',
       epgData,
     },
     ref
   ) => {
-    // One clock for every row, once a minute, only while there is a guide to show.
+    // A guide is only worth showing when it has programmes (useMediaLibrary starts it as {}).
+    const hasGuide = useMemo(() => !!epgData && Object.keys(epgData).some((k) => epgData[k]?.length), [epgData]);
+    // The rows' clock: it moves only when some channel's programme changes (rowGuides'
+    // nextChange), not on a fixed tick; progress bars fill themselves in between.
     const [now, setNow] = useState(() => Date.now());
-    useEffect(() => {
-      if (!epgData) return;
-      setNow(Date.now());
-      const id = window.setInterval(() => setNow(Date.now()), 60_000);
-      return () => window.clearInterval(id);
-    }, [epgData]);
+    // A new guide window starts from the current time.
+    useEffect(() => setNow(Date.now()), [epgData]);
     // What's On (WhatsOn.tsx): the first view of Live TV, above the categories. Not in the
     // player's channel panel, and only with a guide to build it from.
-    const canWhatsOn = !isOverlay && !!epgData;
+    const canWhatsOn = !isOverlay && hasGuide;
     const [whatsOnOpen, setWhatsOnOpen] = useState(true);
     const showWhatsOn = canWhatsOn && whatsOnOpen;
     const { width: groupsWidth, onMouseDown: onGroupsResizeStart } =
@@ -84,6 +85,29 @@ const TvChannelList = forwardRef<TvChannelListRef, TvChannelListProps>(
       onChannelSelect,
       onBack,
     });
+
+    // The guide for the rows on show, worked out once per list/guide/programme change rather
+    // than in every row on every draw. "Next" only where it can be seen (wide, not the player's
+    // narrow channel panel).
+    const guides = useMemo(
+      () => (hasGuide && !showWhatsOn ? rowGuides(filteredChannels, epgData, now, !isOverlay) : null),
+      [hasGuide, showWhatsOn, filteredChannels, epgData, now, isOverlay],
+    );
+    // What's On refreshes once a minute (its "min left" labels); the list only when a programme changes.
+    const nextChange = !hasGuide ? Infinity : showWhatsOn ? now + 60_000 : guides?.nextChange ?? Infinity;
+    useEffect(() => {
+      if (!Number.isFinite(nextChange)) return;
+      // At least 5 s apart, at most 30 min (the guide window can be refreshed meanwhile).
+      const wait = Math.min(30 * 60_000, Math.max(5_000, nextChange - Date.now() + 500));
+      const id = window.setTimeout(() => setNow(Date.now()), wait);
+      return () => window.clearTimeout(id);
+    }, [nextChange]);
+
+    // One stable click handler for every row, so a row's memo holds and a remote key press
+    // draws only the two rows whose focus changed.
+    const selectRef = useRef(handleChannelSelect);
+    selectRef.current = handleChannelSelect;
+    const onRowSelect = useCallback((item: MediaItem, index: number) => selectRef.current(item, index), []);
 
     useImperativeHandle(
       ref,
@@ -324,7 +348,8 @@ const TvChannelList = forwardRef<TvChannelListRef, TvChannelListProps>(
             </div>
           )}
 
-          <div className={`flex flex-col gap-0.5 pb-32 ${showWhatsOn ? 'hidden' : ''}`}>
+          {!showWhatsOn && (
+          <div className="flex flex-col gap-0.5 pb-32">
             {filteredChannels.length === 0 ? (
               <div className="flex h-64 flex-col items-center justify-center text-fg-subtle">
                 <svg
@@ -348,9 +373,9 @@ const TvChannelList = forwardRef<TvChannelListRef, TvChannelListProps>(
                 <TvChannelListCard
                   key={item.id}
                   item={item}
-                  programs={epgData?.[String(item.id)]}
-                  now={epgData ? now : undefined}
-                  onClick={() => handleChannelSelect(item, index)}
+                  index={index}
+                  guide={guides?.byId.get(String(item.id))}
+                  onSelect={onRowSelect}
                   isFocused={
                     focusedColumn === 'channels' &&
                     focusedChannelIndex === index
@@ -359,6 +384,7 @@ const TvChannelList = forwardRef<TvChannelListRef, TvChannelListProps>(
               ))
             )}
           </div>
+          )}
         </div>
       </div>
     );

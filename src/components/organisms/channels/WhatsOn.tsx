@@ -4,7 +4,8 @@ import type { ChannelGroup, EPG_List, MediaItem } from '@/types';
 import { URL_PATHS } from '@/api/config';
 import MediaCardRow from '@/components/organisms/browse/MediaCardRow';
 import Button from '@/components/ui/Button';
-import { cleanChannelName, monogram, nameHue, nowAndNext, whatsOn, type OnNow } from '@/utils/channelRow';
+import { channelDisplay, clockOf, nowAndNext, whatsOn, type OnNow } from '@/utils/channelRow';
+import { GuideProgress } from '@/components/molecules/TvChannelListCard';
 
 interface WhatsOnProps {
   channels: MediaItem[];
@@ -17,9 +18,8 @@ interface WhatsOnProps {
   onPlay: (channel: MediaItem) => void;
 }
 
-const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 const leftOf = (p: EPG_List, at: number) => Math.max(0, Math.round((Number(p.stop_timestamp) * 1000 - at) / 60_000));
-const nameOf = (c: MediaItem) => cleanChannelName(c.name || c.title || '').name;
+const NONE: string[] = [];
 
 function logoUrl(c: MediaItem): string | null {
   const u = c.screenshot_uri;
@@ -32,7 +32,6 @@ function logoUrl(c: MediaItem): string | null {
 function Logo({ channel, className }: { channel: MediaItem; className: string }) {
   const [failed, setFailed] = useState(false);
   const src = logoUrl(channel);
-  const name = nameOf(channel);
   return src && !failed ? (
     <span className={`flex shrink-0 items-center justify-center overflow-hidden rounded-md bg-black/30 p-0.5 ${className}`}>
       <img src={src} alt="" loading="lazy" decoding="async" className="h-full w-full object-contain" onError={() => setFailed(true)} />
@@ -40,17 +39,16 @@ function Logo({ channel, className }: { channel: MediaItem; className: string })
   ) : (
     <span
       className={`flex shrink-0 items-center justify-center rounded-md font-bold text-white/90 ${className}`}
-      style={{ background: `var(--ui-channel-monogram, hsl(${nameHue(name)} 35% 24%))` }}
+      style={{ background: `var(--ui-channel-monogram, hsl(${channelDisplay(channel).hue} 35% 24%))` }}
     >
-      {monogram(name)}
+      {channelDisplay(channel).mono}
     </span>
   );
 }
 
 /** A show on now: its title over the channel's colour, the channel, how far through it is. */
 function Tile({ card, at, onPlay }: { card: OnNow; at: number; onPlay: (c: MediaItem) => void }) {
-  const name = nameOf(card.channel);
-  const h = nameHue(name);
+  const { name, hue: h } = channelDisplay(card.channel);
   return (
     <button
       type="button"
@@ -68,7 +66,7 @@ function Tile({ card, at, onPlay }: { card: OnNow; at: number; onPlay: (c: Media
       <span className="block min-w-0">
         <span className="line-clamp-2 text-sm font-semibold leading-snug text-white">{card.programme.name}</span>
         <span className="mt-2 block h-0.5 overflow-hidden rounded-full bg-white/20">
-          <span className="block h-full rounded-full bg-white/80" style={{ width: `${card.progress}%` }} />
+          <GuideProgress start={card.start} stop={Number(card.programme.stop_timestamp) * 1000} className="rounded-full bg-white/80" />
         </span>
         <span className="mt-1 block text-2xs text-white/60">{leftOf(card.programme, at)} min left</span>
       </span>
@@ -81,7 +79,7 @@ function Tile({ card, at, onPlay }: { card: OnNow; at: number; onPlay: (c: Media
  * (Your channels, Live sports, News, Movies...). Built in the browser from what Live TV already
  * holds (utils/channelRow whatsOn): no requests, recomputed once a minute while it is open.
  */
-export default function WhatsOn({ channels, groups, epgData, now, favorites = [], recentChannels = [], onPlay }: WhatsOnProps) {
+export default function WhatsOn({ channels, groups, epgData, now, favorites = NONE, recentChannels = NONE, onPlay }: WhatsOnProps) {
   const { hero, rows } = useMemo(
     () => whatsOn({ channels, groups, epg: epgData, at: now, favorites, recent: recentChannels }),
     [channels, groups, epgData, now, favorites, recentChannels],
@@ -91,8 +89,7 @@ export default function WhatsOn({ channels, groups, epgData, now, favorites = []
     return <p className="px-3 py-16 text-center text-fg-muted">Nothing in the TV guide right now. Pick a category to browse channels.</p>;
   }
 
-  const heroName = nameOf(hero.channel);
-  const h = nameHue(heroName);
+  const { name: heroName, hue: h } = channelDisplay(hero.channel);
   const next = nowAndNext(epgData[String(hero.channel.id)], now).next;
 
   return (
@@ -114,10 +111,10 @@ export default function WhatsOn({ channels, groups, epgData, now, favorites = []
             {hero.programme.description && <p className="mt-3 line-clamp-2 max-w-xl text-white/70">{hero.programme.description}</p>}
             <div className="mt-4 flex flex-wrap items-center gap-3 text-sm text-white/70">
               <span>
-                {clock(hero.start)}–{clock(Number(hero.programme.stop_timestamp) * 1000)}
+                {clockOf(hero.start)}–{clockOf(Number(hero.programme.stop_timestamp) * 1000)}
               </span>
               <span className="block h-1 w-32 overflow-hidden rounded-full bg-white/20">
-                <span className="block h-full rounded-full bg-white/80" style={{ width: `${hero.progress}%` }} />
+                <GuideProgress start={hero.start} stop={Number(hero.programme.stop_timestamp) * 1000} className="rounded-full bg-white/80" />
               </span>
               <span>{leftOf(hero.programme, now)} min left</span>
             </div>
@@ -127,7 +124,7 @@ export default function WhatsOn({ channels, groups, epgData, now, favorites = []
               </Button>
               {next && (
                 <span className="text-sm text-white/60">
-                  Next at {clock(Number(next.start_timestamp) * 1000)} · {next.name}
+                  Next at {clockOf(Number(next.start_timestamp) * 1000)} · {next.name}
                 </span>
               )}
             </div>

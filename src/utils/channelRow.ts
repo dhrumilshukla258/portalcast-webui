@@ -38,6 +38,31 @@ export function cleanChannelName(raw: string): { name: string; tags: string[] } 
   return { name: name || raw.trim(), tags: [...new Set(tags)] };
 }
 
+/** Everything a row draws from the channel's name, worked out once per channel object. */
+export interface ChannelDisplay {
+  raw: string;
+  name: string;
+  tags: string[];
+  mono: string;
+  hue: number;
+}
+const displays = new WeakMap<MediaItem, ChannelDisplay>();
+export function channelDisplay(item: MediaItem): ChannelDisplay {
+  let d = displays.get(item);
+  if (!d) {
+    const raw = item.name || item.title || 'Unknown Channel';
+    const { name, tags } = cleanChannelName(raw);
+    d = { raw, name, tags, mono: monogram(name), hue: nameHue(name) };
+    displays.set(item, d);
+  }
+  return d;
+}
+
+// One formatter for every time shown (toLocaleTimeString builds a new one per call).
+const CLOCK = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
+/** "9:30 PM" for a time in ms. */
+export const clockOf = (ms: number): string => CLOCK.format(ms);
+
 export type CategoryKind =
   | 'recent' | 'favorites' | 'all' | 'news' | 'sports' | 'kids' | 'movies' | 'music'
   | 'religious' | 'docs' | 'premium' | 'uhd' | 'events' | 'radio' | 'region';
@@ -106,6 +131,48 @@ export function nowAndNext(programs: EPG_List[] | undefined, at: number): NowNex
   return { now, next, progress };
 }
 
+/** What a row shows from the guide; plain values so an unchanged row is not drawn again. */
+export interface RowGuide {
+  nowName: string;
+  /** The programme on now, start and stop in ms (its progress bar animates between them). */
+  start: number;
+  stop: number;
+  /** "9:30 PM · News at Ten", or '' when not shown. */
+  next: string;
+}
+
+/**
+ * The guide for a list of channels at `at`, plus the next moment any of them changes programme
+ * (the list wakes up then, instead of on a fixed clock).
+ */
+export function rowGuides(
+  channels: MediaItem[],
+  epg: Record<string, EPG_List[]> | undefined,
+  at: number,
+  withNext: boolean,
+): { byId: Map<string, RowGuide>; nextChange: number } {
+  const byId = new Map<string, RowGuide>();
+  let nextChange = Infinity;
+  if (!epg) return { byId, nextChange };
+  for (const ch of channels) {
+    const id = String(ch.id);
+    const programs = epg[id];
+    if (!programs?.length) continue;
+    const g = nowAndNext(programs, at);
+    if (g.now) {
+      const start = Number(g.now.start_timestamp) * 1000;
+      const stop = Number(g.now.stop_timestamp) * 1000;
+      if (stop > at && stop < nextChange) nextChange = stop;
+      const next = withNext && g.next ? `${clockOf(Number(g.next.start_timestamp) * 1000)} · ${g.next.name}` : '';
+      byId.set(id, { nowName: g.now.name, start, stop, next });
+    } else if (g.next) {
+      const start = Number(g.next.start_timestamp) * 1000;
+      if (start > at && start < nextChange) nextChange = start;
+    }
+  }
+  return { byId, nextChange };
+}
+
 export interface OnNow {
   channel: MediaItem;
   programme: EPG_List;
@@ -142,7 +209,11 @@ export function whatsOn(args: {
 }): { hero: OnNow | null; rows: WhatsOnRow[] } {
   const { channels, groups, epg, at, favorites = [], recent = [], perRow = 20 } = args;
   const groupTitle = new Map(groups.map((g) => [String(g.id), g.title]));
-  const mine = [...recent, ...favorites].map(String);
+  // Each of "your" channels to its place (recent first): a lookup per channel, not a list scan.
+  const mine = new Map<string, number>();
+  [...recent, ...favorites].forEach((id, i) => {
+    if (!mine.has(String(id))) mine.set(String(id), i);
+  });
   const live: (OnNow & { mine: number })[] = [];
   const seen = new Set<string>();
   for (const channel of channels) {
@@ -153,7 +224,7 @@ export function whatsOn(args: {
     if (!now) continue;
     let kind = categoryKind(groupTitle.get(String(channel.tv_genre_id)) ?? '');
     if (kind === 'region' || kind === 'all' || kind === 'premium' || kind === 'uhd') kind = categoryKind(channel.name || channel.title || '');
-    live.push({ channel, programme: now, progress, start: Number(now.start_timestamp) * 1000, kind, mine: mine.indexOf(id) });
+    live.push({ channel, programme: now, progress, start: Number(now.start_timestamp) * 1000, kind, mine: mine.get(id) ?? -1 });
   }
   const byNumber = (a: OnNow, b: OnNow) => (Number(a.channel.number) || Infinity) - (Number(b.channel.number) || Infinity);
   const row = (id: string, title: string, pick: (o: OnNow & { mine: number }) => boolean, order: (a: OnNow & { mine: number }, b: OnNow & { mine: number }) => number = byNumber): WhatsOnRow | null => {

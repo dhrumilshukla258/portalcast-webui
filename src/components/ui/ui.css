@@ -793,3 +793,17 @@ html:is([data-theme='minimal'], [data-theme='console']) .row-step > svg { width:
 @keyframes ui-wait-in {
   from { opacity: 0; }
 }
+
+/* Guide progress bars (TvChannelListCard GuideProgress): one linear animation over the whole
+   programme, started part-way through with a negative delay, so the bar fills itself on the
+   compositor and rows are not drawn again every minute. scaleX only (Chrome 68 fine). */
+@keyframes ui-guide-fill {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@layer components {
+  .ui-guide-progress {
+    transform-origin: 0 50%;
+    animation: ui-guide-fill var(--guide-dur, 1ms) linear both;
+  }
+}

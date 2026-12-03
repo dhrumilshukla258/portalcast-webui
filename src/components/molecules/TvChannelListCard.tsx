@@ -1,29 +1,31 @@
 import React, { useState } from 'react';
 import { URL_PATHS } from '@/api/config';
-import type { EPG_List, MediaItem } from '@/types';
-import { cleanChannelName, monogram, nameHue, nowAndNext } from '@/utils/channelRow';
+import type { MediaItem } from '@/types';
+import { channelDisplay, type RowGuide } from '@/utils/channelRow';
 
 interface TvChannelListCardProps {
   item: MediaItem;
-  onClick: (item: MediaItem) => void;
+  /** Grids (MediaGrid): called with the channel. */
+  onClick?: (item: MediaItem) => void;
+  /** Lists (TvChannelList): one stable handler for every row, called with the row's index. */
+  onSelect?: (item: MediaItem, index: number) => void;
+  index?: number;
   isFocused: boolean;
-  /** This channel's programmes from the guide already loaded (useMediaLibrary's EPG window). */
-  programs?: EPG_List[];
-  /** The list's clock (ms, ticking once a minute): with it the row shows what is on now and next. */
-  now?: number;
+  /** What is on now (and next) from the guide already loaded; plain values, see rowGuides. */
+  guide?: RowGuide;
 }
-
-const clock = (unixSeconds: string) =>
-  new Date(Number(unixSeconds) * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
 /**
  * A Live TV row: number, logo (else a monogram tile in the channel's own colour), the name
  * without its quality tags (shown as small badges), and, from the guide, what is on now with
  * how far through it is, and what is next on wide screens. Nothing here asks the server.
+ *
+ * Cheap to draw again: the name work is cached per channel (channelDisplay), the guide comes
+ * in as plain values, and the progress bar fills itself on the GPU between the programme's
+ * start and stop, so a row is only drawn again when its focus or programme changes.
  */
-const TvChannelListCard: React.FC<TvChannelListCardProps> = React.memo(({ item, onClick, isFocused, programs, now }) => {
-  const raw = item.name || item.title || 'Unknown Channel';
-  const { name, tags } = cleanChannelName(raw);
+const TvChannelListCard: React.FC<TvChannelListCardProps> = React.memo(({ item, onClick, onSelect, index = 0, isFocused, guide }) => {
+  const { raw, name, tags, mono, hue } = channelDisplay(item);
   const [logoFailed, setLogoFailed] = useState(false);
   const baseUrl = URL_PATHS.HOST === '/' ? '' : URL_PATHS.HOST;
   const logo = item.screenshot_uri
@@ -32,7 +34,6 @@ const TvChannelListCard: React.FC<TvChannelListCardProps> = React.memo(({ item, 
       : `${baseUrl}/api/images${item.screenshot_uri}`
     : null;
   const showLogo = !!logo && !logoFailed;
-  const guide = now !== undefined ? nowAndNext(programs, now) : null;
 
   return (
     <div
@@ -41,7 +42,7 @@ const TvChannelListCard: React.FC<TvChannelListCardProps> = React.memo(({ item, 
           ? 'ui-selected z-10 scale-[1.01] border'
           : 'border border-transparent bg-transparent hover:scale-[1.01] hover:bg-interaction'
       }`}
-      onClick={() => onClick(item)}
+      onClick={() => (onSelect ? onSelect(item, index) : onClick?.(item))}
       title={raw}
       data-focusable="true"
       tabIndex={-1}
@@ -49,7 +50,7 @@ const TvChannelListCard: React.FC<TvChannelListCardProps> = React.memo(({ item, 
       <span className="w-8 shrink-0 text-left text-xs tabular-nums text-fg-subtle sm:w-10 sm:text-sm">{item.number || ''}</span>
       <div
         className={`flex h-8 w-11 shrink-0 items-center justify-center overflow-hidden rounded-md sm:h-10 sm:w-14 ${showLogo ? 'bg-white/5' : ''}`}
-        style={showLogo ? undefined : { background: `var(--ui-channel-monogram, hsl(${nameHue(name)} 35% 24%))` }}
+        style={showLogo ? undefined : { background: `var(--ui-channel-monogram, hsl(${hue} 35% 24%))` }}
       >
         {showLogo ? (
           <img
@@ -61,7 +62,7 @@ const TvChannelListCard: React.FC<TvChannelListCardProps> = React.memo(({ item, 
             onError={() => setLogoFailed(true)}
           />
         ) : (
-          <span className="text-xs font-bold tracking-wide text-white/85 sm:text-sm">{monogram(name)}</span>
+          <span className="text-xs font-bold tracking-wide text-white/85 sm:text-sm">{mono}</span>
         )}
       </div>
       <div className="min-w-0 flex-1">
@@ -73,22 +74,37 @@ const TvChannelListCard: React.FC<TvChannelListCardProps> = React.memo(({ item, 
             </span>
           ))}
         </div>
-        {guide?.now && (
+        {guide && (
           <div className="mt-0.5 flex items-center gap-2">
-            <p className="min-w-0 truncate text-xs text-fg-muted sm:text-sm">{guide.now.name}</p>
+            <p className="min-w-0 truncate text-xs text-fg-muted sm:text-sm">{guide.nowName}</p>
             <span className="h-0.5 w-12 shrink-0 overflow-hidden rounded-full bg-white/15 sm:w-16" aria-hidden>
-              <span className="block h-full bg-white/60" style={{ width: `${guide.progress}%` }} />
+              <GuideProgress start={guide.start} stop={guide.stop} />
             </span>
           </div>
         )}
       </div>
       {guide?.next && (
-        <p className="hidden max-w-[35%] shrink-0 truncate text-right text-xs text-fg-subtle lg:block">
-          {clock(guide.next.start_timestamp)} · {guide.next.name}
-        </p>
+        <p className="hidden max-w-[35%] shrink-0 truncate text-right text-xs text-fg-subtle lg:block">{guide.next}</p>
       )}
     </div>
   );
 });
+
+/**
+ * A programme's progress bar that moves by itself: one CSS animation from the programme's
+ * start to its stop (scaleX, so the GPU does it), started part-way through with a negative
+ * delay. Keyed on the programme so a new one starts over.
+ */
+export function GuideProgress({ start, stop, className = 'bg-white/60' }: { start: number; stop: number; className?: string }) {
+  const duration = Math.max(1, stop - start);
+  const elapsed = Math.min(duration, Math.max(0, Date.now() - start));
+  return (
+    <span
+      key={start}
+      className={`ui-guide-progress block h-full ${className}`}
+      style={{ '--guide-dur': `${duration}ms`, animationDelay: `-${elapsed}ms` } as React.CSSProperties}
+    />
+  );
+}
 
 export default TvChannelListCard;
