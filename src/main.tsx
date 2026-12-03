@@ -1,8 +1,8 @@
 import { StrictMode, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@/index.css';
-// Sets html[data-theme] from the saved choice before the first render.
-import '@/themes/theme';
+// Loads this device's saved theme (its own files, only if not Classic) before the first render.
+import { themeReady } from '@/themes/theme';
 import SavedTheme from '@/themes/SavedTheme';
 // Catalog reads carry the server's answer version (cached for a year at that address).
 import '@/api/answerVersions';
@@ -50,7 +50,10 @@ function IntroDone() {
 // The intro (index.html) holds the first render until its logo has stopped moving: drawing the
 // app on the main thread made the slide jump. No intro (reduced motion, Cast): at once.
 const introGate: Promise<void> = (window as unknown as { __pcIntroGate?: Promise<void> }).__pcIntroGate ?? Promise.resolve();
-introGate.then(() => createRoot(document.getElementById('root')!).render(
+// The saved theme's files, so the first frame is already in it; never more than 3 s (a slow
+// network draws Classic first and switches when they arrive).
+const themeGate = Promise.race([themeReady, new Promise<void>((r) => setTimeout(r, 3000))]);
+Promise.all([introGate, themeGate]).then(() => createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <IntroDone />
     <ErrorBoundary>

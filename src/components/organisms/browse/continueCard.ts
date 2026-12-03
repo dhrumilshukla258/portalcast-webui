@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import type { MediaItem } from '@/types';
 import { URL_PATHS } from '@/api/config';
 import { useOpenTitle } from '@/context/PersonPageContext';
@@ -36,14 +36,17 @@ export function useContinueDetails(item: MediaItem | undefined) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const anyItem = item as any;
   const id = String(anyItem?.catalogId || '');
-  if (!openPage || !isContentId(id)) return { openDetails: null, opening };
-  const title = String(anyItem.cw_show_title || item?.title || item?.name || '');
-  const page = { id, type: id.startsWith('series_') ? 'series' : 'movie', title, name: title, category: '*' } as MediaItem;
-  return {
-    openDetails: () => {
-      setOpening(true);
-      void openPage(page).finally(() => setOpening(false));
-    },
-    opening,
-  };
+  const title = String(anyItem?.cw_show_title || item?.title || item?.name || '');
+  // The latest openPage through a ref, so the handler stays the same function and the card's
+  // memo holds (the context value changes whenever playback starts).
+  const openRef = useRef(openPage);
+  openRef.current = openPage;
+  const openDetails = useCallback(() => {
+    const open = openRef.current;
+    if (!open) return;
+    const page = { id, type: id.startsWith('series_') ? 'series' : 'movie', title, name: title, category: '*' } as MediaItem;
+    setOpening(true);
+    void open(page).finally(() => setOpening(false));
+  }, [id, title]);
+  return { openDetails: openPage && isContentId(id) ? openDetails : null, opening };
 }

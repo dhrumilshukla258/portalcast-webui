@@ -8,14 +8,7 @@ import type { ContinueCardProps } from '@/components/organisms/browse/continueCa
 import type { SportsScheduleProps } from '@/components/organisms/sports/SportsView';
 import type { SectionRowProps } from '@/components/molecules/SectionChips';
 import { isTvApp } from '@/utils/helpers';
-import { useTheme, type ThemeId } from './theme';
-import MinimalHeader from './minimal/MinimalHeader';
-import MinimalHero from './minimal/MinimalHero';
-import MinimalCard, { ConsoleCard } from './minimal/MinimalCard';
-import MinimalContinueCard, { ConsoleContinueCard } from './minimal/MinimalContinueCard';
-import MinimalSportsSchedule from './minimal/MinimalSportsSchedule';
-import MinimalSectionRow from './minimal/MinimalSectionRow';
-import ConsoleHero from './console/ConsoleHero';
+import { themeParts, useTheme } from './theme';
 
 export interface ThemeParts {
   Header?: React.FC<HeaderProps>;
@@ -26,16 +19,14 @@ export interface ThemeParts {
   SectionRow?: React.FC<SectionRowProps>;
 }
 
-const TV = isTvApp();
+/** True on the TV apps, which always draw Classic's parts: callers can skip usePart there. */
+export const PARTS_ARE_CLASSIC = isTvApp();
 
-const PARTS: Record<ThemeId, ThemeParts> = {
-  classic: {},
-  minimal: { Header: MinimalHeader, Hero: MinimalHero, Card: MinimalCard, ContinueCard: MinimalContinueCard, SportsSchedule: MinimalSportsSchedule, SectionRow: MinimalSectionRow },
-  console: { Header: MinimalHeader, Hero: ConsoleHero, Card: ConsoleCard, ContinueCard: ConsoleContinueCard, SportsSchedule: MinimalSportsSchedule, SectionRow: MinimalSectionRow },
-};
-
-/** The current theme's own version of a part, or `classic` when it has none. */
+/**
+ * The current theme's own version of a part, or `classic` when it has none. A theme's parts
+ * are loaded with it (theme.ts), so this never pulls them into the main bundle.
+ */
 export function usePart<K extends keyof ThemeParts>(name: K, classic: NonNullable<ThemeParts[K]>): NonNullable<ThemeParts[K]> {
   const theme = useTheme();
-  return (!TV && PARTS[theme][name]) || classic;
+  return (!PARTS_ARE_CLASSIC && themeParts(theme)?.[name]) || classic;
 }

@@ -109,11 +109,11 @@ const ClassicContinueCard: React.FC<ContinueCardProps> = React.memo(({ item, onC
 });
 
 /** The current theme's Continue Watching card (src/themes/registry.ts), else Classic's above. */
-const ContinueCard: React.FC<Omit<ContinueCardProps, 'onDetails' | 'opening'>> = (props) => {
+const ContinueCard: React.FC<Omit<ContinueCardProps, 'onDetails' | 'opening'>> = React.memo((props) => {
   const Card = usePart('ContinueCard', ClassicContinueCard);
   const { openDetails, opening } = useContinueDetails(props.item);
   return <Card {...props} onDetails={openDetails} opening={opening} />;
-};
+});
 
 const ContinueWatching: React.FC<ContinueWatchingProps> = ({ onClick, progressRecords, onProgressChanged, skipFirst = false }) => {
   const inProgressItems = useMemo<MediaItem[]>(
@@ -150,6 +150,21 @@ const ContinueWatching: React.FC<ContinueWatchingProps> = ({ onClick, progressRe
     [onProgressChanged]
   );
 
+  // One pair of handlers per item, kept while the list's handlers stay the same, so a card's
+  // memo holds when the row redraws.
+  const handlers = useMemo(() => new WeakMap<MediaItem, { remove: () => void; removeNow: () => void }>(), [handleDismiss]);
+  const handlersOf = (item: MediaItem) => {
+    let h = handlers.get(item);
+    if (!h) {
+      h = {
+        remove: () => setConfirming({ id: String(item.id), title: String(item.title || item.name || 'this title') }),
+        removeNow: () => void handleDismiss(String(item.id)),
+      };
+      handlers.set(item, h);
+    }
+    return h;
+  };
+
   if (inProgressItems.length === 0) {
     return null;
   }
@@ -166,8 +181,8 @@ const ContinueWatching: React.FC<ContinueWatchingProps> = ({ onClick, progressRe
           <ContinueCard
             item={item}
             onClick={onClick}
-            onRemove={() => setConfirming({ id: String(item.id), title: String(item.title || item.name || 'this title') })}
-            onRemoveNow={() => void handleDismiss(String(item.id))}
+            onRemove={handlersOf(item).remove}
+            onRemoveNow={handlersOf(item).removeNow}
           />
         )}
       />

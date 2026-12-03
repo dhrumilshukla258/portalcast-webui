@@ -1,9 +1,9 @@
 @import 'tailwindcss';
-/* Shared UI pieces, then the themes: imported here so they go through the same layer
-   flattening as Tailwind (postcss.config.mjs); a separate CSS file loses to its rules. */
+/* Shared UI pieces: imported here so they go through the same layer flattening as Tailwind
+   (postcss.config.mjs). */
 @import './components/ui/ui.css';
-@import './themes/minimal/theme.css';
-@import './themes/console/theme.css';
+/* The themes' own stylesheets load only when one is picked (src/themes/theme.ts); they list
+   the same layer order, so their rules flatten alike (scripts/theme-layers-check.mjs). */
 
 /*
   Semantic colours (src/themes/README.md): what a colour is for, not what it is. New and

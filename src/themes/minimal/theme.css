@@ -1,3 +1,9 @@
+/* Same layer order as the main stylesheet (Tailwind's, with its `properties` layer first): this file
+   is loaded on its own when the theme is picked, and postcss-cascade-layers turns each layer into
+   the same specificity only when both files list the layers alike. Checked by
+   scripts/theme-layers-check.mjs. */
+@layer properties, theme, base, components, utilities;
+
 /*
   Minimal: an Apple TV-like look. Imported by src/index.css (see src/themes/README.md).
   1. Tokens (@layer theme): semantic colours, UI piece tokens, type, motion.

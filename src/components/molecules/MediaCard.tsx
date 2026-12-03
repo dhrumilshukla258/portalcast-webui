@@ -9,7 +9,7 @@ import { cardPoster } from '@/utils/imageSize';
 import { ratingLabel } from '@/utils/titleFormat';
 import { isTvApp } from '@/utils/helpers';
 import { useTvFocusedItem } from '@/tv/TvHeroContext';
-import { usePart } from '@/themes/registry';
+import { PARTS_ARE_CLASSIC, usePart } from '@/themes/registry';
 
 const TV = isTvApp();
 
@@ -233,9 +233,12 @@ const ClassicMediaCard: React.FC<MediaCardProps> = React.memo(({
 });
 
 // The current theme's card (src/themes/registry.ts); Classic's, which also draws the TV apps' poster.
-const MediaCard: React.FC<MediaCardProps> = React.memo((props) => {
+const ThemedMediaCard: React.FC<MediaCardProps> = React.memo((props) => {
   const Card = usePart('Card', ClassicMediaCard);
   return <Card {...props} />;
 });
+
+// The TV apps always draw Classic's card: no extra layer per poster there.
+const MediaCard: React.FC<MediaCardProps> = PARTS_ARE_CLASSIC ? ClassicMediaCard : ThemedMediaCard;
 
 export default MediaCard;

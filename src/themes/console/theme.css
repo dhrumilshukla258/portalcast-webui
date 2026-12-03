@@ -1,3 +1,9 @@
+/* Same layer order as the main stylesheet (Tailwind's, with its `properties` layer first): this file
+   is loaded on its own when the theme is picked, and postcss-cascade-layers turns each layer into
+   the same specificity only when both files list the layers alike. Checked by
+   scripts/theme-layers-check.mjs. */
+@layer properties, theme, base, components, utilities;
+
 /* Console · white for the current choice, ice for focus, cobalt for reflected light. */
 @layer theme {
   /* data-tv-theme: the same colours on the TV apps (src/tv/tv.css has their focus). */
