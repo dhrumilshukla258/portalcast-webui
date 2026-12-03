@@ -21,6 +21,7 @@ build = [
 outputs = ["dist/**"]
 
 [platform.linux.env]
+VITE_API_HOST = "/"                                       # served by portalcast-server itself (same origin); .env.production is not in git
 npm_config_cache = "${toolchain.portalcast-webui-npm}"   # tarballs found by integrity, offline
 npm_config_offline = "true"
 npm_config_registry = "http://127.0.0.1:9"               # any registry request fails at once
