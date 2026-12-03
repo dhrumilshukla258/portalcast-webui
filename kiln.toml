@@ -6,7 +6,7 @@
 name = "portalcast-webui"
 
 [toolchains]
-node = "26.14.0"                  # per host: node-26.14.0-<host triple> (nodejs.org, SHASUMS256-checked)
+node = "26.14.0-1"                  # per host: node-26.14.0-<host triple> (nodejs.org, SHASUMS256-checked)
 portalcast-webui-npm = "1"        # every tarball in package-lock.json (linux x64 glibc), as npm's cache
 
 [platform.linux]
