@@ -29,6 +29,9 @@ interface MediaCardRowProps {
   // The title leads somewhere (a genre row: show only that genre): drawn as a button with a
   // chevron, on phones and computers.
   onTitleClick?: () => void;
+  // Every title of the row as a grid (DiscoverView's RowGrid): the title leads there, and a
+  // "See all" card ends the row.
+  onSeeAll?: () => void;
 }
 
 /** Card widths per breakpoint: as many columns as the grids (MainContentGrid) for 'normal'. */
@@ -54,14 +57,16 @@ const MediaCardRow: React.FC<MediaCardRowProps> = ({
   size = 'normal',
   renderItem,
   onTitleClick,
+  onSeeAll,
 }) => {
+  const titleAction = onSeeAll ?? onTitleClick;
   const heading =
-    onTitleClick && !TV ? (
+    titleAction && !TV ? (
       <button
         type="button"
-        onClick={onTitleClick}
+        onClick={titleAction}
         data-focusable="true"
-        title={`Show only ${title}`}
+        title={onSeeAll ? `See all: ${title}` : `Show only ${title}`}
         className="group/title inline-flex items-center gap-1 text-left transition-opacity hover:opacity-80 focus:outline-hidden focus-visible:underline"
       >
         {title}
@@ -239,6 +244,19 @@ const MediaCardRow: React.FC<MediaCardRowProps> = ({
         {loadingMore && (
           <div className={`flex shrink-0 items-center justify-center ${widths}`}>
             <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-t-2 border-accent" />
+          </div>
+        )}
+        {onSeeAll && !loadingMore && (
+          <div className={`shrink-0 ${widths}`}>
+            <button
+              type="button"
+              data-focusable="true"
+              onClick={onSeeAll}
+              className="group flex aspect-2/3 w-full flex-col items-center justify-center gap-2 rounded-xl border border-line bg-white/5 text-fg-soft transition-colors hover:bg-white/10 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-white [&.focused]:ring-2 [&.focused]:ring-white"
+            >
+              <ChevronRight className="h-8 w-8" />
+              <span className="text-sm font-semibold">See all</span>
+            </button>
           </div>
         )}
       </div>

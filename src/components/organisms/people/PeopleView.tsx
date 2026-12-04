@@ -2,7 +2,9 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Chip from '@/components/ui/Chip';
 import Button from '@/components/ui/Button';
 import SearchField from '@/components/ui/SearchField';
-import { getPeople, searchPeople, type PeopleRole, type PeoplePage, type PersonHit } from '@/api/endpoints/discover';
+import { ChevronLeft } from 'lucide-react';
+import { getPeople, searchPeople, type PeopleKind, type PeopleRole, type PeoplePage, type PersonHit } from '@/api/endpoints/discover';
+import { useBackLayer } from '@/hooks/useBackLayer';
 import { useOpenPerson } from '@/context/PersonPageContext';
 
 const ROLES: { id: PeopleRole; label: string }[] = [
@@ -17,7 +19,15 @@ const ROLES: { id: PeopleRole; label: string }[] = [
 interface PeopleViewProps {
   /** Phone: the Movies · Series · People chips row (App). */
   sectionChips?: (filterButton: React.ReactNode) => React.ReactNode;
+  /** Opened from a People row: film people (Movies), TV people (Shows) or everyone (Home). */
+  kind?: PeopleKind;
+  /** Opened from a People row: the back button and Back return to that page. */
+  onClose?: () => void;
+  /** Something is open over it (a person, a title): Back is theirs. */
+  covered?: boolean;
 }
+
+const KIND_TITLE: Record<PeopleKind, string> = { all: 'People', movie: 'People in movies', series: 'People in shows' };
 
 /**
  * The People tab (server: GET /api/v2/people): cast and crew with photos, most popular first,
@@ -26,13 +36,14 @@ interface PeopleViewProps {
  */
 // Pages already seen, per role, kept on this device: Cast shows them at once when it opens
 // again (or a role is chosen again) while page 1 is refreshed.
-const seen = new Map<PeopleRole, PeoplePage[]>();
+const seen = new Map<string, PeoplePage[]>();
 let lastRole: PeopleRole = 'all';
 
-const PeopleView: React.FC<PeopleViewProps> = ({ sectionChips }) => {
+const PeopleView: React.FC<PeopleViewProps> = ({ sectionChips, kind = 'all', onClose, covered = false }) => {
   const openPerson = useOpenPerson();
+  useBackLayer(!!onClose && !covered, () => onClose?.());
   const [role, setRole] = useState<PeopleRole>(lastRole);
-  const [pages, setPages] = useState<PeoplePage[]>(seen.get(lastRole) ?? []);
+  const [pages, setPages] = useState<PeoplePage[]>(seen.get(`${lastRole}:${kind}`) ?? []);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
   const [query, setQuery] = useState('');
@@ -44,11 +55,11 @@ const PeopleView: React.FC<PeopleViewProps> = ({ sectionChips }) => {
     setLoading(true);
     setError(false);
     try {
-      const p = await getPeople(r, page);
+      const p = await getPeople(r, page, kind);
       if (request.current !== id) return;
       setPages((prev) => {
         const next = page === 1 ? [p] : [...prev, p];
-        seen.set(r, next);
+        seen.set(`${r}:${kind}`, next);
         return next;
       });
     } catch {
@@ -56,12 +67,12 @@ const PeopleView: React.FC<PeopleViewProps> = ({ sectionChips }) => {
     } finally {
       if (request.current === id) setLoading(false);
     }
-  }, []);
+  }, [kind]);
   useEffect(() => {
     lastRole = role;
-    setPages(seen.get(role) ?? []);
+    setPages(seen.get(`${role}:${kind}`) ?? []);
     void load(role, 1);
-  }, [role, load]);
+  }, [role, kind, load]);
 
   // Search as you type (people search, from the server's memory).
   useEffect(() => {
@@ -102,7 +113,14 @@ const PeopleView: React.FC<PeopleViewProps> = ({ sectionChips }) => {
         {/* data-ui page-*: a theme can set the title and search side by side (Minimal). */}
         <div data-ui="page-head">
           <div className="mt-2 flex items-baseline gap-3 sm:mt-0">
-            <h2 data-ui="page-title" className="text-xl font-bold text-fg sm:text-2xl">Cast</h2>
+            {onClose ? (
+              <button type="button" onClick={onClose} data-focusable="true" className="inline-flex items-center gap-1 text-left transition-opacity hover:opacity-80">
+                <ChevronLeft className="h-6 w-6 shrink-0 text-fg" strokeWidth={2.5} />
+                <h2 data-ui="page-title" className="text-xl font-bold text-fg sm:text-2xl">{KIND_TITLE[kind]}</h2>
+              </button>
+            ) : (
+              <h2 data-ui="page-title" className="text-xl font-bold text-fg sm:text-2xl">{KIND_TITLE[kind]}</h2>
+            )}
             {!hits && total > 0 && <span className="text-sm text-fg-muted">{total.toLocaleString()}</span>}
           </div>
           <div data-ui="page-search" className="mt-2">
@@ -110,7 +128,7 @@ const PeopleView: React.FC<PeopleViewProps> = ({ sectionChips }) => {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onClear={() => setQuery('')}
-              placeholder="Search cast"
+              placeholder="Search people"
             />
           </div>
         </div>
@@ -127,7 +145,7 @@ const PeopleView: React.FC<PeopleViewProps> = ({ sectionChips }) => {
 
       {error && people.length === 0 && (
         <div className="flex flex-col items-center gap-3 py-16 text-center">
-          <p className="text-fg-soft">Couldn't load the cast.</p>
+          <p className="text-fg-soft">Couldn't load people.</p>
           <Button variant="primary" onClick={() => void load(role, 1)}>Retry</Button>
         </div>
       )}

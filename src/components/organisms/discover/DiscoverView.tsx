@@ -5,6 +5,10 @@ import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react'
 import MediaCard from '@/components/molecules/MediaCard';
 import MediaCardRow from '@/components/organisms/browse/MediaCardRow';
 import RecommendedRow from '@/components/organisms/browse/RecommendedRow';
+import RowGrid from '@/components/organisms/browse/RowGrid';
+import PeopleRow from '@/components/organisms/people/PeopleRow';
+import type { PeopleKind } from '@/api/endpoints/discover';
+import { useBackLayer } from '@/hooks/useBackLayer';
 import DiscoverFilters, { hasAnyActiveFilter, genreParams, type ActiveDiscoverFilters, type SingleFilterKey } from '@/components/organisms/discover/DiscoverFilters';
 import { getDiscoverBrowse, type HomeRow } from '@/api/endpoints/discover';
 import { onSharedDiscoverFiltersPicked, setSharedDiscoverFilters, sharedDiscoverFiltersFor } from '@/utils/sharedDiscoverFilters';
@@ -59,7 +63,14 @@ interface DiscoverViewProps {
   onOpenMyLibrary?: (type: 'movie' | 'series') => void;
   /** The Movies · Series · People chips row (App), given this page's filter button: the one row under the header. */
   sectionChips?: (filterButton: React.ReactNode) => React.ReactNode;
+  /** The People row's "See all": everyone of this page's kind (App: PeopleView). */
+  onOpenPeople?: (kind: PeopleKind) => void;
+  /** A title or person is open over this page: Back is theirs, not a row's "See all". */
+  covered?: boolean;
 }
+
+/** A row opened with "See all": its name and where its titles come from. */
+type Expanded = { key: string; title: string };
 
 const DiscoverView: React.FC<DiscoverViewProps> = ({
   onClick,
@@ -76,7 +87,11 @@ const DiscoverView: React.FC<DiscoverViewProps> = ({
   continueWatching,
   sectionChips,
   onOpenMyLibrary,
+  onOpenPeople,
+  covered = false,
 }) => {
+  const [expanded, setExpanded] = useState<Expanded | null>(null);
+  useBackLayer(!!expanded && !covered, () => setExpanded(null));
   const {
     facets,
     fetchFacets,
@@ -383,7 +398,8 @@ const DiscoverView: React.FC<DiscoverViewProps> = ({
   // clearing a filter re-triggers content-transition's fade+scale instead of
   // rows instantly swapping content in place — same fade MainContentGrid
   // already uses when switching the Movies/Series section itself.
-  const contentKey = `${activeType ?? 'all'}_${hasActiveFilter}`;
+  const contentKey = `${activeType ?? 'all'}_${hasActiveFilter}_${expanded?.key ?? ''}`;
+  const peopleRow = onOpenPeople ? <PeopleRow kind={activeType ?? 'all'} onSeeAll={() => onOpenPeople(activeType ?? 'all')} /> : null;
   const contentNode = hasActiveFilter ? (
     <>
       {/* A genuinely new filter combo (nothing cached for it yet) shows a
@@ -429,7 +445,19 @@ const DiscoverView: React.FC<DiscoverViewProps> = ({
         // Complete as served (prepared on the server): no paging.
         // The first prepared row gets bigger posters, so Home is not one even grid of rows.
         uniqueRows.home.map((row, i) => (
-          <MediaCardRow key={row.key} title={row.title} onClick={onClick} items={row.data} loading={false} loadingItemId={loadingItemId} size={i === 0 ? 'large' : 'normal'} />
+          <React.Fragment key={row.key}>
+            <MediaCardRow
+              title={row.title}
+              onClick={onClick}
+              items={row.data}
+              loading={false}
+              loadingItemId={loadingItemId}
+              size={i === 0 ? 'large' : 'normal'}
+              onSeeAll={() => setExpanded({ key: `home:${row.key}`, title: row.title })}
+            />
+            {/* People in the middle of the page, after the first two rows. */}
+            {i === 1 && peopleRow}
+          </React.Fragment>
         ))
       ) : (
         <RecommendedRow
@@ -449,7 +477,10 @@ const DiscoverView: React.FC<DiscoverViewProps> = ({
         hasMore={whatsNew.hasMore}
         loadingMore={whatsNew.loadingMore}
         onLoadMore={() => loadMoreWhatsNew(activeType)}
+        onSeeAll={() => setExpanded({ key: 'news', title: "What's New" })}
       />
+      {/* No prepared rows (an older server): People after What's New. */}
+      {homeRows.length < 2 && peopleRow}
       {/* Each genre row renders as soon as its own fetch resolves (see
           fetchGenreRows) — rows appear progressively instead of all
           waiting on the slowest one. Grows via scroll/arrow instead of
@@ -470,7 +501,7 @@ const DiscoverView: React.FC<DiscoverViewProps> = ({
           hasMore={row.hasMore}
           loadingMore={row.loadingMore}
           onLoadMore={() => loadMoreGenreRow(genre, activeType)}
-          onTitleClick={() => {
+          onSeeAll={() => {
             // The row's title adds its genre to Filters; the results start at the top.
             handleGenresChange([...new Set([...(activeFilters.genre ?? []), genre])]);
             document.getElementById('app-content-scroll')?.scrollTo({ top: 0, behavior: 'smooth' });
@@ -520,6 +551,23 @@ const DiscoverView: React.FC<DiscoverViewProps> = ({
     </div>
   );
 
+  // A row's "See all" (not while filters show their own grid): its titles as a grid.
+  const expandedItems = !expanded ? null
+    : expanded.key === 'news' ? uniqueRows.news
+    : homeRows.find((r) => `home:${r.key}` === expanded.key)?.data ?? [];
+  const shownNode = expanded && !hasActiveFilter && expandedItems ? (
+    <RowGrid
+      title={expanded.title}
+      items={expandedItems}
+      onClick={onClick}
+      loadingItemId={loadingItemId}
+      hasMore={expanded.key === 'news' ? whatsNew.hasMore : false}
+      loadingMore={expanded.key === 'news' ? whatsNew.loadingMore : false}
+      onLoadMore={expanded.key === 'news' ? () => loadMoreWhatsNew(activeType) : undefined}
+      onClose={() => setExpanded(null)}
+    />
+  ) : contentNode;
+
   if (TV) {
     // The Android TV app's Home: the hero over the top half (chips row on it), the rows below;
     // the focused row is brought to the top of the rows (tv/remote.ts, data-tv-scroll="rows").
@@ -532,7 +580,7 @@ const DiscoverView: React.FC<DiscoverViewProps> = ({
             </TvHero>
           </div>
           <div id="app-content-scroll" data-tv-scroll="rows" className="hide-scrollbar min-h-0 flex-1 overflow-y-auto px-12 pt-2">
-            <div key={contentKey}>{contentNode}</div>
+            <div key={contentKey}>{shownNode}</div>
             {/* Room under the last row, so it can come to the top too. */}
             <div className="h-[360px]" aria-hidden="true" />
           </div>
@@ -555,7 +603,7 @@ const DiscoverView: React.FC<DiscoverViewProps> = ({
       </div>
 
       <div key={contentKey} className="content-transition">
-        {contentNode}
+        {shownNode}
       </div>
     </div>
   );

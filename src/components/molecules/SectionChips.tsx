@@ -9,14 +9,13 @@ export type HomeSection = 'home' | 'movie' | 'series' | 'people';
 const CHIPS: { id: Exclude<HomeSection, 'home'>; label: string }[] = [
   { id: 'movie', label: 'Movies' },
   { id: 'series', label: 'Series' },
-  { id: 'people', label: 'Cast' },
 ];
 
 /**
  * Where a chip leads from [active] (owner 2026-11-13; the same in the Android TV app,
  * HomeScreen.kt nextSection). Movies and Series are two switches over Home, which shows both:
  * from Home one of them narrows to it, the other one then brings both back (Home), and the only
- * one on, chosen again, does too. Cast opens Cast; again, Home.
+ * one on, chosen again, does too. (People is a row on these pages now, not a chip: PeopleRow.)
  */
 export function nextSection(active: HomeSection, chip: Exclude<HomeSection, 'home'>): HomeSection {
   if (chip === 'people') return active === 'people' ? 'home' : 'people';

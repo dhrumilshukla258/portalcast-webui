@@ -39,6 +39,7 @@ import { clearResponseCache } from '@/api/responseCache';
 import { useAnswersUpdated } from '@/hooks/useAnswersUpdated';
 import { loadHiddenTitles, clearHiddenTitles } from '@/utils/hiddenTitles';
 import PeopleView from '@/components/organisms/people/PeopleView';
+import type { PeopleKind } from '@/api/endpoints/discover';
 import SectionChips, { type HomeSection } from '@/components/molecules/SectionChips';
 import ContinueHero from '@/components/organisms/browse/ContinueHero';
 // Lazy — only mounted when the user opens the Discover tab, not on initial load.
@@ -247,6 +248,8 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
   const [categoryOnly, setCategoryOnly] = useState<{ id: string; title: string } | null>(null);
   useEffect(() => { setCategoryType(null); }, [overlayPage]);
   const isPeoplePage = showDiscover && overlayPage === 'people';
+  // People, opened from a People row (Home, Movies, Shows): whose people, and the page Back returns to.
+  const [peopleOpen, setPeopleOpen] = useState<{ kind: PeopleKind; from: 'discover' | 'movies' | 'series' }>({ kind: 'all', from: 'discover' });
   // Sports (plan Phase 6.7) on the same layer; its "Find channel" opens Search on Live TV.
   const isSportsPage = showDiscover && overlayPage === 'sports';
   const [searchLiveQuery, setSearchLiveQuery] = useState<string | undefined>(undefined);
@@ -483,7 +486,7 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
       if (overlayPage === 'search') return 'Search';
       if (overlayPage === 'mylist') return 'My List';
       if (overlayPage === 'sports') return 'Sports';
-      if (overlayPage === 'people') return 'Cast';
+      if (overlayPage === 'people') return 'People';
       if (overlayPage === 'movies') return 'Movies';
       if (overlayPage === 'series') return 'Series';
       return 'Discover';
@@ -685,7 +688,13 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
                   isTizen={isTizen}
                 />
               )}
-              {isPeoplePage && <PeopleView sectionChips={sectionChips} />}
+              {isPeoplePage && (
+                <PeopleView
+                  kind={peopleOpen.kind}
+                  covered={personId != null || titleOpenOnHome}
+                  onClose={() => setOverlayPage(peopleOpen.from)}
+                />
+              )}
               {isSportsPage && (
                 <SportsView
                   onPlayChannel={searchPlayChannel}
@@ -749,6 +758,11 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
                     loadingItemId={discoverLoadingItemId}
                     onActiveTypeChange={setDiscoverActiveType}
                     onBackdropItemsChange={mergeBackdropItems}
+                    covered={personId != null || titleOpenOnHome}
+                    onOpenPeople={(kind) => {
+                      setPeopleOpen({ kind, from: overlayPage === 'movies' ? 'movies' : overlayPage === 'series' ? 'series' : 'discover' });
+                      setOverlayPage('people');
+                    }}
                   />
                   </div>
                 </React.Suspense>

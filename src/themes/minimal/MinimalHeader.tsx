@@ -13,7 +13,6 @@ import {
   Trash2,
   Trophy,
   Tv,
-  Users,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
@@ -28,9 +27,9 @@ type Tab = 'home' | 'movies' | 'shows' | 'cast' | 'tv' | 'sports' | 'mylist' | '
 /**
  * Minimal theme's header: a translucent bar with the logo, the sections as text tabs centred
  * (the selected one on a pill that slides between them), and search, the page's Filters
- * (headerSlot), theme and profile on the right. Movies, Shows and Cast are tabs (Home's chip row
+ * (headerSlot), theme and profile on the right. Movies and Shows are tabs (Home's chip row
  * is gone in this theme, MinimalSectionRow). Below 880 px the sections are a tab bar along the
- * bottom, as in iOS (Home, Movies, Shows, Live TV, My List; Cast and Sports are then in the
+ * bottom, as in iOS (Home, Movies, Shows, Live TV, My List; Sports is then in the
  * profile menu, search in the top bar). Same props and actions as the Classic Header.
  */
 const MinimalHeader: React.FC<HeaderProps> = React.memo((p) => {
@@ -91,7 +90,6 @@ const MinimalHeader: React.FC<HeaderProps> = React.memo((p) => {
     { id: 'home', label: 'Home', icon: House, onClick: p.onSelectDiscover },
     { id: 'movies', label: 'Movies', icon: Film, onClick: typed && (() => typed('movie')) },
     { id: 'shows', label: 'Shows', icon: Clapperboard, onClick: typed && (() => typed('series')) },
-    { id: 'cast', label: 'Cast', icon: Users, onClick: p.onSelectPeople },
     { id: 'tv', label: 'Live TV', icon: Tv, onClick: () => p.handleContentTypeChange('tv') },
     { id: 'sports', label: 'Sports', icon: Trophy, onClick: p.onSelectSports },
     { id: 'search', label: 'Search', icon: Search, onClick: p.onSelectSearch },
@@ -212,11 +210,6 @@ const MinimalHeader: React.FC<HeaderProps> = React.memo((p) => {
               <p className="truncate text-sm text-white/50">{user.email}</p>
             </div>
             <div className="my-1 h-px bg-white/10" />
-            {p.onSelectPeople && (
-              <button onClick={menuAction(p.onSelectPeople)} className={`${menuItem} min-[880px]:hidden`} data-focusable="true" tabIndex={-1}>
-                <Users className="h-4 w-4 text-white/60" /> Cast
-              </button>
-            )}
             {p.onSelectSports && (
               <button onClick={menuAction(p.onSelectSports)} className={`${menuItem} min-[880px]:hidden`} data-focusable="true" tabIndex={-1}>
                 <Trophy className="h-4 w-4 text-white/60" /> Sports

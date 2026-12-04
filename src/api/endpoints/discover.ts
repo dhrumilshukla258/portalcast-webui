@@ -218,6 +218,9 @@ export interface PersonHit {
   knownFor: string;
   /** Titles they lead in the catalog. */
   titles: number;
+  /** Of those, films and shows (servers from 2026-12-03). */
+  movies?: number;
+  shows?: number;
 }
 
 export interface PeopleSearchResult {
@@ -245,8 +248,10 @@ export interface PeoplePage {
 }
 
 /** `GET /api/v2/people?role=&page=` (servers from 2026-10-22): the People tab, 60 a page. */
-export const getPeople = async (role: PeopleRole, page: number): Promise<PeoplePage> =>
-  (await api.get<PeoplePage>('/v2/people', { params: { role, page } })).data;
+/** Which titles: Movies' People row lists film people, Shows' TV people (servers from 2026-12-03; older ones list everyone). */
+export type PeopleKind = 'all' | 'movie' | 'series';
+export const getPeople = async (role: PeopleRole, page: number, kind: PeopleKind = 'all'): Promise<PeoplePage> =>
+  (await api.get<PeoplePage>('/v2/people', { params: kind === 'all' ? { role, page } : { role, page, kind } })).data;
 
 /** `GET /api/v2/discover/similar?id=movie_123`: More Like This (servers from 2026-10-22; empty before). */
 export const getSimilar = async (id: string): Promise<MediaItem[]> => {
