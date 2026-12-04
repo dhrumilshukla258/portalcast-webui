@@ -91,7 +91,7 @@ const DiscoverView: React.FC<DiscoverViewProps> = ({
   covered = false,
 }) => {
   const [expanded, setExpanded] = useState<Expanded | null>(null);
-  useBackLayer(!!expanded && !covered, () => setExpanded(null));
+  const closeExpanded = useBackLayer(!!expanded, () => setExpanded(null), covered);
   const {
     facets,
     fetchFacets,
@@ -564,7 +564,7 @@ const DiscoverView: React.FC<DiscoverViewProps> = ({
       hasMore={expanded.key === 'news' ? whatsNew.hasMore : false}
       loadingMore={expanded.key === 'news' ? whatsNew.loadingMore : false}
       onLoadMore={expanded.key === 'news' ? () => loadMoreWhatsNew(activeType) : undefined}
-      onClose={() => setExpanded(null)}
+      onClose={closeExpanded}
     />
   ) : contentNode;
 

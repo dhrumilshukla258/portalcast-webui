@@ -41,7 +41,7 @@ let lastRole: PeopleRole = 'all';
 
 const PeopleView: React.FC<PeopleViewProps> = ({ sectionChips, kind = 'all', onClose, covered = false }) => {
   const openPerson = useOpenPerson();
-  useBackLayer(!!onClose && !covered, () => onClose?.());
+  const back = useBackLayer(!!onClose, () => onClose?.(), covered);
   const [role, setRole] = useState<PeopleRole>(lastRole);
   const [pages, setPages] = useState<PeoplePage[]>(seen.get(`${lastRole}:${kind}`) ?? []);
   const [loading, setLoading] = useState(false);
@@ -114,7 +114,7 @@ const PeopleView: React.FC<PeopleViewProps> = ({ sectionChips, kind = 'all', onC
         <div data-ui="page-head">
           <div className="mt-2 flex items-baseline gap-3 sm:mt-0">
             {onClose ? (
-              <button type="button" onClick={onClose} data-focusable="true" className="inline-flex items-center gap-1 text-left transition-opacity hover:opacity-80">
+              <button type="button" onClick={back} data-focusable="true" className="inline-flex items-center gap-1 text-left transition-opacity hover:opacity-80">
                 <ChevronLeft className="h-6 w-6 shrink-0 text-fg" strokeWidth={2.5} />
                 <h2 data-ui="page-title" className="text-xl font-bold text-fg sm:text-2xl">{KIND_TITLE[kind]}</h2>
               </button>

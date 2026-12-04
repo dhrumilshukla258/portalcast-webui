@@ -1,31 +1,54 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 
 /**
- * A page inside a page (a row's "See all", People) that Back closes before the app's own Back
- * sees it: Escape, the TV remotes' Back (Samsung 10009, LG 461), Backspace outside a text field,
- * and the browser's Back button, as the person page does. Only while `active`: a title opened
- * over it takes Back first.
+ * Something opened over a page ("See all", People from a People row) that Back closes, the way
+ * Filters, Browse by category and Choose sports do: while [open] it owns one history entry, so
+ * Back (browser, TV remote, Escape) pops that entry and the popstate is caught here before the
+ * app's own history sees it. A title or person opened over it pushes its own entries; closing
+ * those lands back on ours, which is left alone. Use the returned function for on-screen back
+ * buttons, so the entry goes too.
  */
-export function useBackLayer(active: boolean, onClose: () => void): void {
+export function useBackLayer(open: boolean, onClose: () => void, covered = false): () => void {
   const close = useRef(onClose);
   close.current = onClose;
+  const coveredRef = useRef(covered);
+  coveredRef.current = covered;
+  const live = useRef(false);
+
   useEffect(() => {
-    if (!active) return;
-    const onKey = (e: KeyboardEvent) => {
-      const el = document.activeElement;
-      const typing = !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA');
-      if (e.key === 'Escape' || e.keyCode === 10009 || e.keyCode === 461 || (e.keyCode === 8 && !typing)) {
-        e.preventDefault();
-        e.stopPropagation();
-        close.current();
+    if (!open) return;
+    const depth = (Number(window.history.state?.backLayer) || 0) + 1;
+    window.history.pushState({ ...(window.history.state ?? {}), backLayer: depth }, '');
+    live.current = true;
+    const onPop = (e: PopStateEvent) => {
+      // Ours only when the move lands below our entry.
+      if (!live.current || (Number(e.state?.backLayer) || 0) >= depth) return;
+      if (coveredRef.current) {
+        // A person page over us keeps no entry and closes on this popstate itself (so it must
+        // still reach it): we stay open, and our entry comes back.
+        window.history.pushState({ ...(window.history.state ?? {}), backLayer: depth }, '');
+        return;
       }
+      e.stopImmediatePropagation();
+      live.current = false;
+      close.current();
     };
-    const onPop = () => close.current();
-    window.addEventListener('keydown', onKey, true);
-    window.addEventListener('popstate', onPop);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || !live.current || coveredRef.current) return;
+      e.preventDefault();
+      window.history.back();
+    };
+    window.addEventListener('popstate', onPop, true);
+    window.addEventListener('keydown', onKey);
     return () => {
-      window.removeEventListener('keydown', onKey, true);
-      window.removeEventListener('popstate', onPop);
+      window.removeEventListener('popstate', onPop, true);
+      window.removeEventListener('keydown', onKey);
+      live.current = false;
     };
-  }, [active]);
+  }, [open]);
+
+  return useCallback(() => {
+    if (live.current) window.history.back();
+    else close.current();
+  }, []);
 }
