@@ -6,22 +6,24 @@
 name = "portalcast-webui"
 
 [toolchains]
-node = "26.14.0-1"                  # per host: node-26.14.0-<host triple> (nodejs.org, SHASUMS256-checked)
+node = "26.14.0-1"                # per host: node-26.14.0-1-<host triple> (-1: re-pinned with symlinks kept) (nodejs.org, SHASUMS256-checked)
 portalcast-webui-npm = "1"        # every tarball in package-lock.json (linux x64 glibc), as npm's cache
 
 [platform.linux]
 needs = ["linux"]
 toolchains = ["node", "portalcast-webui-npm"]
 path = ["${toolchain.node}/bin"]  # node, npm, npx
-build = [
-  "npm ci --offline --ignore-scripts",
-  "npx tsc -b",
-  "npx vite build",
-]
+build = ["npx tsc -b", "npx vite build"]
 outputs = ["dist/**"]
 
+# node_modules stays on the worker between jobs; npm ci runs again only when
+# package-lock.json, Node, the npm vault input or the env changes (kiln 0.6.23).
+[platform.linux.install]
+run = "npm ci --offline --ignore-scripts"
+keep = ["node_modules"]
+key = ["package-lock.json"]
+
 [platform.linux.env]
-VITE_API_HOST = "/"                                       # served by portalcast-server itself (same origin); .env.production is not in git
 npm_config_cache = "${toolchain.portalcast-webui-npm}"   # tarballs found by integrity, offline
 npm_config_offline = "true"
 npm_config_registry = "http://127.0.0.1:9"               # any registry request fails at once
@@ -29,6 +31,7 @@ npm_config_logs_max = "0"                                 # npm writes nothing i
 npm_config_update_notifier = "false"
 npm_config_audit = "false"
 npm_config_fund = "false"
+VITE_API_HOST = "/"                                       # served by portalcast-server itself (same origin); .env.production is not in git
 
 # A new package-lock.json needs a new vault version (portalcast-webui-npm-2): ask rumble,
 # or run `kiln vault add-npm portalcast-webui-npm-<n> package-lock.json --os linux --cpu x64 --libc glibc`
