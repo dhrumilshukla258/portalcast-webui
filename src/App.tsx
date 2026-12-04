@@ -62,6 +62,7 @@ import { isTvApp, exitTvApp } from './utils/helpers';
 import type { MediaItem } from '@/types';
 import { type DiscoverVariant } from '@/api/endpoints/discover';
 import { usePart } from '@/themes/registry';
+import { CAST } from '@/copy';
 
 function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
   const isTizen = isTvApp(); // Samsung or LG
@@ -486,7 +487,7 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
       if (overlayPage === 'search') return 'Search';
       if (overlayPage === 'mylist') return 'My List';
       if (overlayPage === 'sports') return 'Sports';
-      if (overlayPage === 'people') return 'People';
+      if (overlayPage === 'people') return CAST.title;
       if (overlayPage === 'movies') return 'Movies';
       if (overlayPage === 'series') return 'Series';
       return 'Discover';

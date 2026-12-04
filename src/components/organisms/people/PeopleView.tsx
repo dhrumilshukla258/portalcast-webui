@@ -6,6 +6,7 @@ import { ChevronLeft } from 'lucide-react';
 import { getPeople, searchPeople, type PeopleKind, type PeopleRole, type PeoplePage, type PersonHit } from '@/api/endpoints/discover';
 import { useBackLayer } from '@/hooks/useBackLayer';
 import { useOpenPerson } from '@/context/PersonPageContext';
+import { CAST } from '@/copy';
 
 const ROLES: { id: PeopleRole; label: string }[] = [
   { id: 'all', label: 'All' },
@@ -27,7 +28,7 @@ interface PeopleViewProps {
   covered?: boolean;
 }
 
-const KIND_TITLE: Record<PeopleKind, string> = { all: 'People', movie: 'People in movies', series: 'People in shows' };
+const KIND_TITLE: Record<PeopleKind, string> = { all: CAST.title, movie: CAST.movie, series: CAST.series };
 
 /**
  * The People tab (server: GET /api/v2/people): cast and crew with photos, most popular first,
@@ -128,7 +129,7 @@ const PeopleView: React.FC<PeopleViewProps> = ({ sectionChips, kind = 'all', onC
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onClear={() => setQuery('')}
-              placeholder="Search people"
+              placeholder={CAST.search}
             />
           </div>
         </div>
@@ -145,11 +146,11 @@ const PeopleView: React.FC<PeopleViewProps> = ({ sectionChips, kind = 'all', onC
 
       {error && people.length === 0 && (
         <div className="flex flex-col items-center gap-3 py-16 text-center">
-          <p className="text-fg-soft">Couldn't load people.</p>
+          <p className="text-fg-soft">{CAST.loadFailed}</p>
           <Button variant="primary" onClick={() => void load(role, 1)}>Retry</Button>
         </div>
       )}
-      {first && !first.ready && <p className="py-16 text-center text-fg-muted">People are still being prepared on the server. Try again in a minute.</p>}
+      {first && !first.ready && <p className="py-16 text-center text-fg-muted">{CAST.preparing}</p>}
       {hits && hits.length === 0 && <p className="py-16 text-center text-fg-muted">No one by that name.</p>}
 
       <div data-ui="people-grid" className="grid grid-cols-3 gap-2 sm:grid-cols-4 sm:gap-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7">

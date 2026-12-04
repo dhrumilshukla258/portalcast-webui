@@ -6,6 +6,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { useSocket } from '@/context/useSocket';
 import OpenSubtitlesModal from '@/components/molecules/OpenSubtitlesModal';
+import { CAST } from '@/copy';
 
 export interface HeaderProps {
   currentTitle: string;
@@ -223,9 +224,9 @@ export const Header: React.FC<HeaderProps> = React.memo(
               data-focusable="true"
               data-default-focus={isPeopleActive ? 'true' : undefined}
               tabIndex={-1}
-              title="People"
+              title={CAST.title}
             >
-              <span>People</span>
+              <span>{CAST.title}</span>
             </button>
           )}
           <button

@@ -12,6 +12,7 @@ import MediaCard from '@/components/molecules/MediaCard';
 import { cleanRecentSearches } from '@/hooks/useSearchController';
 import { searchPeople, type PeopleSearchResult, type PersonHit } from '@/api/endpoints/discover';
 import { useOpenPerson } from '@/context/PersonPageContext';
+import { CAST } from '@/copy';
 
 /**
  * Global search — the same as the TV app's Search tab: one query across ALL movie and
@@ -29,7 +30,7 @@ const FILTERS: { key: Filter; label: string }[] = [
   { key: 'all', label: 'All' },
   { key: 'movies', label: 'Movies' },
   { key: 'series', label: 'Series' },
-  { key: 'people', label: 'People' },
+  { key: 'people', label: CAST.title },
   { key: 'live', label: 'Live TV' },
 ];
 const FILTER_KEY = 'portalcast.search.filter';
@@ -331,7 +332,7 @@ const TitleResults: React.FC<{
 /** People found by name: a row on All, a grid on the People tab. Each opens their page. */
 const PeopleResults: React.FC<{ people: PersonHit[]; grid: boolean; onOpen: (id: number) => void }> = ({ people, grid, onOpen }) => (
   <section>
-    <h2 className="mb-3 text-lg font-bold text-fg">People · {people.length}</h2>
+    <h2 className="mb-3 text-lg font-bold text-fg">{CAST.title} · {people.length}</h2>
     <div className={grid ? 'grid grid-cols-3 gap-2 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-8' : 'flex gap-2 overflow-x-auto px-1 pb-2 pt-1 custom-scrollbar'}>
       {people.map((p) => (
         <button

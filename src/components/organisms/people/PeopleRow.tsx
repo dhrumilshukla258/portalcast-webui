@@ -3,6 +3,7 @@ import { ChevronRight } from 'lucide-react';
 import { getPeople, type PeopleKind, type PersonHit } from '@/api/endpoints/discover';
 import { useOpenPerson } from '@/context/PersonPageContext';
 import { isTvApp } from '@/utils/helpers';
+import { CAST } from '@/copy';
 
 const TV = isTvApp();
 const SHOWN = 20;
@@ -48,7 +49,7 @@ const PeopleRow: React.FC<PeopleRowProps> = ({ kind, onSeeAll }) => {
     <div className={TV ? 'mb-6' : 'content-transition mb-6 px-2 sm:mb-8 sm:px-0'} data-tv-section="">
       <h2 className={TV ? 'mb-3 text-left text-[20px] font-semibold text-fg' : 'mb-2 text-left text-lg font-bold text-white sm:mb-4 sm:text-2xl'}>
         {TV ? (
-          'People'
+          CAST.title
         ) : (
           <button
             type="button"
@@ -57,7 +58,7 @@ const PeopleRow: React.FC<PeopleRowProps> = ({ kind, onSeeAll }) => {
             title="See everyone"
             className="group/title inline-flex items-center gap-1 text-left transition-opacity hover:opacity-80 focus:outline-hidden focus-visible:underline"
           >
-            People
+            {CAST.title}
             <ChevronRight className="h-5 w-5 opacity-50 transition-transform group-hover/title:translate-x-0.5 sm:h-6 sm:w-6" strokeWidth={2.5} />
           </button>
         )}
