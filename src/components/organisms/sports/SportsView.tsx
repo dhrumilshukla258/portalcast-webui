@@ -2,7 +2,9 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import { Play, Search, X } from 'lucide-react';
 import type { MediaItem } from '@/types';
-import { getSports, type SportsAnswer, type SportsGame } from '@/api/endpoints/sports';
+import type { SportsAnswer, SportsGame } from '@/api/endpoints/sports';
+import { fetchSports, peekSports } from '@/utils/sportsCache';
+import { useAuth } from '@/context/AuthContext';
 import { allChannels } from '@/utils/channelList';
 import ChooseSports from './ChooseSports';
 import Button from '@/components/ui/Button';
@@ -36,7 +38,9 @@ let lastList: MediaItem[] | null = null;
 
 const SportsView: React.FC<SportsViewProps> = ({ onPlayChannel, onFindChannel }) => {
   const Schedule = usePart('SportsSchedule', ClassicSportsSchedule);
-  const [answer, setAnswer] = useState<SportsAnswer | null | undefined>(lastAnswer);
+  const userId = useAuth().user?.id;
+  // This load's answer, else the one saved at the last start (utils/sportsCache): drawn at once.
+  const [answer, setAnswer] = useState<SportsAnswer | null | undefined>(() => lastAnswer ?? peekSports(userId));
   const [error, setError] = useState(false);
   const [channels, setChannels] = useState<Map<string, MediaItem>>(lastChannels);
   const [sport, setSport] = useState<string | null>(null);
@@ -48,8 +52,18 @@ const SportsView: React.FC<SportsViewProps> = ({ onPlayChannel, onFindChannel })
   const load = useCallback(async (fresh = false) => {
     const id = ++requestId.current;
     setError(false);
+    // The channel list (a few MB the first time) fills in the channel names when it comes; the
+    // games do not wait for it. Cached (utils/channelList): its lookup is rebuilt only on change.
+    allChannels()
+      .then((list) => {
+        if (id !== requestId.current || list === lastList) return;
+        lastList = list;
+        lastChannels = new Map(list.map((c) => [String(c.id), c]));
+        setChannels(lastChannels);
+      })
+      .catch(() => {});
     try {
-      const [a, list] = await Promise.all([getSports(30, fresh), allChannels().catch(() => [] as MediaItem[])]);
+      const a = await fetchSports(userId, fresh);
       if (id !== requestId.current) return;
       // A refresh that brings nothing new changes nothing (no redraw of every game).
       const same = !!a && !!lastAnswer && a.updatedAt !== null && a.updatedAt === lastAnswer.updatedAt && a.loading === lastAnswer.loading;
@@ -57,16 +71,10 @@ const SportsView: React.FC<SportsViewProps> = ({ onPlayChannel, onFindChannel })
         setAnswer(a);
         lastAnswer = a;
       }
-      // The channel list is cached (utils/channelList): rebuild its lookup only when it changed.
-      if (list !== lastList) {
-        lastList = list;
-        lastChannels = new Map(list.map((c) => [String(c.id), c]));
-        setChannels(lastChannels);
-      }
     } catch {
       if (id === requestId.current) setError(true);
     }
-  }, []);
+  }, [userId]);
   // The guide caches live status for two minutes. Refresh while the viewer is browsing.
   useVisiblePoll(() => load(), 120_000);
   useEffect(() => () => { requestId.current++; }, []);

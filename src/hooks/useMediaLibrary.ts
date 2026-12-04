@@ -2,6 +2,7 @@ import { readSnapshot, saveSnapshot } from '@/utils/startSnapshot';
 import { useState, useCallback, useRef, useEffect } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { toast } from 'react-toastify';
+import { fetchSports } from '@/utils/sportsCache';
 import { useAuth } from '@/context/AuthContext';
 import { getProviderKey } from '@/api/endpoints/provider';
 import { getChannels, getChannelGroups } from '@/api/endpoints/channels';
@@ -504,6 +505,20 @@ export function useMediaLibrary(isDetailOpen: boolean = false) {
       loadEpgData();
     }
   }, [contentType, providerKey, fetchVodCategories, loadEpgData]);
+
+  // Sports and Live TV's guide, a few seconds after start whatever tab is open (owner
+  // 2026-12-03: both took a while to show): the schedule is kept for Sports (utils/sportsCache)
+  // and the 6-hour guide window is in epgData before Live TV opens (then a 304 when it does).
+  useEffect(() => {
+    if (!providerKey) return;
+    const timer = setTimeout(() => {
+      void fetchSports(user?.id).catch(() => {});
+      if (contentType !== 'tv') void loadEpgData({ silent: true });
+    }, 3000);
+    return () => clearTimeout(timer);
+    // Once per provider: contentType and user are read when it fires.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [providerKey, loadEpgData]);
 
   // Warms the channel-list cache in the background while the user is
   // browsing Movies/Series, so the *first* switch to the TV tab each
