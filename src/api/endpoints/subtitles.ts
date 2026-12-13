@@ -5,6 +5,18 @@ import type {
   OnlineSubtitleSearchResponse,
 } from '@/api/types/subtitles';
 
+// The web player also needs the audio tracks on resume. Share the in-flight
+// probe with subtitle discovery; never persist a playback token.
+const probing = new Map<string, Promise<SubtitleProbeResponse | null>>();
+
+export function probeStreamSubtitles(rawStreamUrl: string, streamToken: string) {
+  const pending = probing.get(streamToken);
+  if (pending) return pending;
+  const result = fetchStreamInfo(rawStreamUrl, streamToken).finally(() => probing.delete(streamToken));
+  probing.set(streamToken, result);
+  return result;
+}
+
 /**
  * Probes a stream for embedded subtitle tracks. The stream's own short-lived
  * token (`t` query param, already embedded in the caller's stream URL) is
@@ -13,7 +25,7 @@ import type {
  * 401-refresh handling that the previous raw `fetch()` call never had — see
  * VideoContext.tsx migration notes).
  */
-export const probeStreamSubtitles = async (
+const fetchStreamInfo = async (
   rawStreamUrl: string,
   streamToken: string
 ): Promise<SubtitleProbeResponse | null> => {

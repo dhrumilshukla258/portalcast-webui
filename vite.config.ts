@@ -18,6 +18,8 @@ const SUPPORTED = ['chrome >= 68', 'and_chr >= 69', 'safari >= 12', 'ios_saf >= 
 const ESBUILD_TARGETS = ['chrome68', 'safari12', 'ios12', 'firefox78', 'edge79'];
 
 export default defineConfig({
+  // Loading the optional codecs mid-movie must not trigger a dev server reload.
+  optimizeDeps: { include: ['mediabunny', '@mediabunny/ac3', '@mediabunny/aac-encoder'] },
   plugins: [
     react(),
     // Modern (ES module) chunks only, compiled for SUPPORTED, plus the core-js polyfills they need
@@ -60,6 +62,8 @@ export default defineConfig({
       injectRegister: 'auto',
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        // Fetch the optional audio codecs only when a file needs them.
+        globIgnores: ['**/dolbyPlayback-*.js', '**/mediabunny-aac-encoder-*.js'],
         cleanupOutdatedCaches: true,
         skipWaiting: true,
         clientsClaim: true,

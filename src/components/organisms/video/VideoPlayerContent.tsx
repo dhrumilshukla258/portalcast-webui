@@ -24,6 +24,7 @@ import { TopBar } from '@/components/organisms/layout/TopBar';
 import { TVControls } from '@/components/organisms/video/TVControls';
 import { VODControls } from '@/components/organisms/video/VODControls';
 import { useVideoContext } from '@/context/video';
+import { useBrowserAudio } from '@/context/video/useBrowserAudio';
 import { PlayPauseFlash } from '@/components/molecules/PlayPauseFlash';
 import { useVideoQuality } from '@/hooks/useVideoQuality';
 import { bindSubtitleDelay, applySubtitleDelay, getSubtitleDelay } from '@/utils/subtitleDelay';
@@ -65,6 +66,7 @@ const VideoPlayerContent: React.FC = () => {
     reloadTrigger,
     isRecovering,
     isTizen,
+    isReceiver,
     streamError,
 
     onProviderChange,
@@ -102,8 +104,18 @@ const VideoPlayerContent: React.FC = () => {
     });
   }, [contentType, progressId, initialTime]);
   const remote = useMediaRemote(playerRef);
-  const source = useProxy ? streamUrl || rawStreamUrl : rawStreamUrl || streamUrl;
-  const playerKey = JSON.stringify([reloadTrigger, useProxy, source, progressId]);
+  const original = useProxy ? streamUrl || rawStreamUrl : rawStreamUrl || streamUrl;
+  const session = JSON.stringify([reloadTrigger, useProxy, original, progressId]);
+  const playback = useBrowserAudio({
+    source: original,
+    key: session,
+    enabled: contentType !== 'tv' && !isTizen && !isReceiver,
+    tracks: item?.audio_tracks,
+    container: playerContainerRef,
+    resumeAt: initialTime,
+  });
+  const source = playback.url;
+  const playerKey = `${session}:${playback.media ? 'converted' : source ? 'native' : 'pending'}`;
 
   // Identity of the playing title, as the server keys catalog items (movie stream id /
   // episode id); live is shown but never reported.
@@ -215,6 +227,7 @@ const VideoPlayerContent: React.FC = () => {
 
   const videoSrc = useMemo<PlayerSrc>(() => {
     if (!source) return '';
+    if (playback.media) return { src: playback.media, type: 'video/object' };
     const isM3u8 =
       (rawStreamUrl && rawStreamUrl.toLowerCase().includes('m3u8')) ||
       source.toLowerCase().includes('m3u8');
@@ -222,7 +235,7 @@ const VideoPlayerContent: React.FC = () => {
       src: source,
       type: isM3u8 ? 'application/x-mpegurl' : 'video/mp4',
     } as PlayerSrc;
-  }, [source, rawStreamUrl]);
+  }, [source, rawStreamUrl, playback.media]);
 
   return (
     <div
@@ -263,7 +276,7 @@ const VideoPlayerContent: React.FC = () => {
           onCanPlay={handleCanPlay}
           onVolumeChange={handleVolumeChange}
           onTimeUpdate={handleTimeUpdate}
-          onError={handleError}
+          onError={playback.onError ?? handleError}
           onEnded={handleEnded}
           onDoubleClick={() => {
             const isTouch = Date.now() - lastTouchTime.current < 500;
@@ -462,7 +475,7 @@ const VideoPlayerContent: React.FC = () => {
             <span className="text-yellow-500 text-xs font-bold tracking-wider uppercase">2x Speed Active</span>
           </div>
 
-          <BufferingOverlay />
+          <BufferingOverlay pending={!!original && !source && !isRecovering && !streamError} />
         </MediaPlayer>
       </div>
     </div>
