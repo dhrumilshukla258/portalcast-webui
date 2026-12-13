@@ -5,6 +5,7 @@ import {
   useVideoQualityOptions,
   useAudioOptions,
   useCaptionOptions,
+  useMediaState,
   GoogleCastButton,
 } from '@vidstack/react';
 import { ChevronRightIcon, CheckIcon, ChevronLeftIcon, X, ExternalLink } from 'lucide-react';
@@ -139,6 +140,7 @@ export const SettingsMenu = React.memo(() => {
 
   const qualities = useVideoQualityOptions({ auto: true, sort: 'ascending' });
   const audioOptions = useAudioOptions();
+  const browserOnly = useMediaState('source', playerRef).type === 'video/object';
   const captionOptions = useCaptionOptions();
   const subtitleDelay = React.useSyncExternalStore(subscribeSubtitleDelay, getSubtitleDelay);
 
@@ -651,20 +653,24 @@ export const SettingsMenu = React.memo(() => {
       {/* CAST SUBMENU */}
       {activeSettingsMenu === 'cast' && (
         <div className="flex flex-col">
-          <GoogleCastButton
-            data-focusable="true"
-            data-control="settings-item"
-            onClick={() => {
-              setIsSettingsMenuOpen(false);
-              setFocusedIndex(0);
-            }}
-            className="pc-row mb-1 flex w-full items-center justify-between text-left"
-          >
-            <div className="flex items-center space-x-2">
-              <FaChromecast className="h-4 w-4 text-accent" />
-              <span>Google Cast (Chromecast)</span>
-            </div>
-          </GoogleCastButton>
+          {/* Chromecast can't fetch the browser's MediaSource. PortalCast
+              receivers below still get the original library URL. */}
+          {!browserOnly && (
+            <GoogleCastButton
+              data-focusable="true"
+              data-control="settings-item"
+              onClick={() => {
+                setIsSettingsMenuOpen(false);
+                setFocusedIndex(0);
+              }}
+              className="pc-row mb-1 flex w-full items-center justify-between text-left"
+            >
+              <div className="flex items-center space-x-2">
+                <FaChromecast className="h-4 w-4 text-accent" />
+                <span>Google Cast (Chromecast)</span>
+              </div>
+            </GoogleCastButton>
+          )}
 
           {receivers && receivers.length > 0 ? (
             // eslint-disable-next-line @typescript-eslint/no-explicit-any

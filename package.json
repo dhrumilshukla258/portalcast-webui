@@ -14,9 +14,12 @@
     "format:check": "prettier --check ."
   },
   "dependencies": {
+    "@mediabunny/aac-encoder": "1.66.7",
+    "@mediabunny/ac3": "1.66.7",
     "@types/uuid": "^10.0.0",
     "@vidstack/react": "^1.12.13",
     "lucide-react": "^0.555.0",
+    "mediabunny": "1.66.7",
     "postcss": "^8.5.22",
     "qrcode": "1.5.4",
     "react": "^19.2.8",

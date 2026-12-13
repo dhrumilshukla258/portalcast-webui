@@ -9,6 +9,8 @@ export interface SubtitleProbeTrack {
 
 // TODO: verify actual server shape
 export interface SubtitleProbeResponse {
+  audio?: { index: number; codec_name: string; language?: string }[];
+  videoCodec?: string;
   subtitles?: SubtitleProbeTrack[];
   [key: string]: any;
 }
