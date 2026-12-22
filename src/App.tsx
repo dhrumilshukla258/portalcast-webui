@@ -745,11 +745,12 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
                     sectionChips={sectionChips}
                     continueWatching={
                       <>
-                        {/* TV apps: Home's own hero shows the last title (tv/TvHero). */}
+                        {/* TV apps: the hero shows the title the remote is on (tv/TvHero), so the
+                            last one watched is the row's first card, as in the Android TV app. */}
                         {!isTizen && <AppHero progressRecords={homeProgress} onResume={handleItemClick} />}
                         <ContinueWatching
                           onClick={handleItemClick}
-                          skipFirst
+                          skipFirst={!isTizen}
                           progressRecords={homeProgress}
                           onProgressChanged={() => setCwRefreshKey((prev) => prev + 1)}
                         />

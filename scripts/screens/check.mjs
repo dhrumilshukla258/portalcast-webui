@@ -666,7 +666,7 @@ const FLOW_SESSIONS = {
       await noErrorToast(p);
     });
   },
-  // An episode ends: the next one is offered (button in the last seconds), starts by itself, and Home's
+  // An episode ends: the next one is offered (button in the last seconds) and starts by itself.
   // Home goes on with the show, once.
   'flow-next': async (p) => {
     const S = serverOf(p.ctx);
@@ -685,10 +685,15 @@ const FLOW_SESSIONS = {
       await p.ev(`(function(){var v=${VIDEO};v.currentTime=v.duration-0.4;})()`);
       await p.waitFor('the next episode starts', `__t.has({sel:'.ui-toast',text:'Salt Wind',has:true})`, 8000);
       await afterReload(p);
-      // The one title being watched is Home's big picture; the row under it starts with the second one.
-      await p.waitFor('Home goes on with the second episode', `__t.has({sel:'h2',text:${JSON.stringify(SIGNS.series)}}) && __t.has({sel:'span',text:'Salt Wind',has:true})`, 6000);
-      const rows = await p.ev(`__t.find({sel:'h1,h2,h3,h4',text:'Continue Watching',has:true}).length`);
-      if (rows) throw new Error(`${SIGNS.series} is in Continue Watching twice: the big picture and the row`);
+      // The one title being watched: Home's big picture, and the row under it starts with the second one. On a TV
+      // the picture is of the title the remote is on, so there it is the row's only card.
+      const row = `__t.find({sel:'h1,h2,h3,h4',text:'Continue Watching',has:true}).length`;
+      if (p.v.tv) {
+        await p.waitFor('Continue Watching with the show', `${row} === 1 && __t.has({sel:'[data-focusable]',text:'Salt Wind',has:true})`, 6000);
+      } else {
+        await p.waitFor('Home goes on with the second episode', `__t.has({sel:'h2',text:${JSON.stringify(SIGNS.series)}}) && __t.has({sel:'span',text:'Salt Wind',has:true})`, 6000);
+        if (await p.ev(row)) throw new Error(`${SIGNS.series} is in Continue Watching twice: the big picture and the row`);
+      }
     });
   },
   // The guide shows for a channel (what is on now).
