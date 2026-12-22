@@ -15,6 +15,7 @@ const KIND_LABEL: Record<string, string> = {
   forbidden: 'Non-admin tried an admin action',
   refresh_invalid: 'Bad refresh token',
   refresh_reuse: 'Stolen refresh token replayed',
+  refresh_repeated: 'Refresh token asked for again (two tabs)',
   pairing_code_invalid: 'Wrong TV pairing code',
   stream_token_invalid: 'Bad stream token',
   stream_throttled: 'Stream rate limit hit',
