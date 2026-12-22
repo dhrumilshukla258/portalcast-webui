@@ -9,6 +9,8 @@ const NOW_S = () => Math.floor(Date.now() / 1000);
 const b64url = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 // A token that looks like a JWT to api/tokenRefresh.ts (it only reads userId).
 export const FAKE_TOKEN = `${b64url({ alg: 'none' })}.${b64url({ userId: 1 })}.x`;
+// The token a refresh hands out (same viewer, another signature).
+export const FAKE_TOKEN_2 = `${b64url({ alg: 'none' })}.${b64url({ userId: 1 })}.y`;
 
 export const USER = {
   id: 1,
@@ -75,15 +77,31 @@ const SERIES_CARDS = SERIES.map((r) => card('series', r));
 const ALL_CARDS = [...MOVIE_CARDS, ...SERIES_CARDS];
 const byType = (type) => (type === 'movie' ? MOVIE_CARDS : type === 'series' ? SERIES_CARDS : ALL_CARDS);
 
-const CHANNELS = ['Demo One', 'Demo News', 'Demo Sport', 'Demo Kids', 'Demo Music', 'Demo Cinema'].map((name, i) => ({
+const CHANNEL_NAMES = ['Demo One', 'Demo News', 'Demo Sport', 'Demo Kids', 'Demo Music', 'Demo Cinema'];
+/** A channel's link token: the first server's `demoN`; after the k-th restart `gKcN` (the old ones die). */
+const linkToken = (gen, n) => (gen === 0 ? `demo${n}` : `g${gen}c${n}`);
+const channelsOf = (gen) => CHANNEL_NAMES.map((name, i) => ({
   id: `c${i + 1}`,
   name,
   number: i + 1,
   tv_genre_id: i % 2 ? 'g2' : 'g1',
-  cmd: `/live.m3u8?t=demo${i + 1}`,
+  cmd: `/live.m3u8?t=${linkToken(gen, i + 1)}`,
   logo: '',
 }));
+const CHANNELS = channelsOf(0);
 const GROUPS = [{ id: 'g1', title: 'General' }, { id: 'g2', title: 'Sports and news' }];
+
+/**
+ * The state of the invented server, one per page (`ctx.srv`): what a restart or an expiry changes.
+ * gen: restarts so far (links of older ones answer 401); validToken: when set, only that access token
+ * is taken (others get 401 until a refresh); versioned: answers carry the catalog version the app
+ * watches (X-Catalog-Version: <start>.<n>, with a Date). The test reads the logs.
+ */
+export const serverOf = (ctx) => (ctx.srv ||= {
+  gen: 0, versioned: false, validToken: null, limitMedia: false, channelDelay: 0,
+  live: [], proxy: [], movieLinks: 0, channelAsks: 0, refreshes: 0, progress: [],
+});
+export const restartServer = (ctx) => { serverOf(ctx).gen += 1; };
 
 const json = (body, status = 200, headers) => ({ status, type: 'application/json', body: JSON.stringify(body), headers });
 const text = (body, status = 200) => ({ status, type: 'text/plain; charset=UTF-8', body });
@@ -97,6 +115,7 @@ const svg = (id) => ({
   body: `<svg xmlns="http://www.w3.org/2000/svg" width="342" height="513" viewBox="0 0 342 513"><rect width="342" height="513" fill="hsl(${hue(id)},45%,28%)"/><circle cx="171" cy="200" r="70" fill="hsl(${hue(id)},50%,45%)"/></svg>`,
 });
 
+const FIRST_CHUNK = 44 + 8000 * 5; // header and 5 seconds
 let wav = null;
 /** A minute of silence (8 kHz, 8 bit, mono): the player has something to play, without a video codec. */
 const silence = () => {
@@ -110,20 +129,28 @@ const silence = () => {
 };
 
 // ---- The API ------------------------------------------------------------------------------
-function api(method, p, q, body) {
+function api(method, p, q, body, ctx) {
   const get = method === 'GET';
+  const S = serverOf(ctx);
   // Auth
   if (get && p === '/auth/google/client-id') return json({ clientId: null });
   if (get && p === '/auth/jellyfin/enabled') return json({ enabled: false });
   if (get && p === '/media/info') return json({ subtitles: [] });
   if (get && p === '/v2/health/iptv') return json({ iptv: 'online' });
   if (get && p === '/auth/setup/status') return json({ needsSetup: false, minPasswordLength: 8 });
+  if (method === 'POST' && p === '/auth/refresh') { S.refreshes += 1; return json({ accessToken: FAKE_TOKEN_2, refreshToken: FAKE_TOKEN_2 }); }
   if (method === 'POST' && p === '/auth/device/code') return json({ deviceCode: 'dev-demo', userCode: DEVICE_CODE, verificationUrl: `${ORIGIN}/#/verify`, expiresIn: 600 });
   if (method === 'POST' && p === '/auth/device/poll') return json({ status: 'pending' });
   // The viewer
   if (get && p === '/user/profile') return json(USER);
   if (method === 'PUT' && p === '/user/preferences') return json({ success: true, preferences: { ...USER.preferences, ...(body || {}) } });
-  if (get && p === '/user/progress') return json([]);
+  if (get && p === '/user/progress') return json(S.progress);
+  if (method === 'PUT' && p === '/user/progress' && body && body.mediaId) {
+    const row = { userId: 1, mediaId: String(body.mediaId), progress: body.progress, completed: !!body.completed, meta: body.meta || {}, updatedAt: new Date().toISOString() };
+    const at = S.progress.findIndex((r) => r.mediaId === row.mediaId);
+    if (at >= 0) S.progress[at] = row; else S.progress.push(row);
+    return json({ success: true });
+  }
   if (method === 'PUT' && p === '/user/progress') return json({ success: true });
   if (get && p === '/user/list') return json({ data: [MOVIE_CARDS[1], SERIES_CARDS[1]] });
   if (get && p === '/user/list/ids') return json({ ids: [MOVIE_CARDS[1].id, SERIES_CARDS[1].id] });
@@ -135,14 +162,14 @@ function api(method, p, q, body) {
   if (get && p === '/v2/provider-key') return json({ providerKey: 'demo_portal' });
   if (get && p === '/v2/expiry') return json({ success: true, expiry: null });
   if (get && p === '/v2/groups') return json(GROUPS);
-  if (get && p === '/v2/channels') return json(CHANNELS);
+  if (get && p === '/v2/channels') { S.channelAsks += 1; return { ...json(channelsOf(S.gen)), delayMs: S.channelDelay }; }
   if (get && p === '/v2/movie-groups') return json([{ id: '1', title: 'Drama' }, { id: '3', title: 'Comedy' }]);
   if (get && p === '/v2/series-groups') return json([{ id: '2', title: 'Drama' }, { id: '4', title: 'Mystery' }]);
   if (get && p === '/v2/epg/window') {
     const now = NOW_S();
     const hour = 3600, start = now - (now % hour);
     const data = {};
-    CHANNELS.forEach((c, i) => {
+    channelsOf(0).forEach((c, i) => {
       data[c.id] = [
         { start_timestamp: String(now - 1800), stop_timestamp: String(now + 1800), name: `Evening Bulletin ${i + 1}`, description: 'An invented programme.' },
         { start_timestamp: String(now + 1800), stop_timestamp: String(now + 5400), name: `Late Edition ${i + 1}`, description: 'Another invented programme.' },
@@ -180,7 +207,7 @@ function api(method, p, q, body) {
     const list = rows.filter((r) => !needle || r[1].toLowerCase().includes(needle)).map((r) => listed(type, r));
     return json(page(list, q));
   }
-  if (get && p === '/v2/movie-link') return json({ cmd: '/api/proxy?t=demo-media' });
+  if (get && p === '/v2/movie-link') { S.movieLinks += 1; return json({ cmd: `/api/proxy?t=${S.movieLinks === 1 ? 'demo-media' : `demo-media-${S.movieLinks}`}` }); }
   if (get && p === '/v2/channel-link') return json({ cmd: '/live.m3u8?t=demo' });
   // Discover
   if (get && p === '/v2/home') {
@@ -271,7 +298,8 @@ function api(method, p, q, body) {
  * { status, type, body, headers?, hold?, release? } or null when nothing here answers it.
  * hold: keep the request open (a long poll); release: also answer the held one of that name.
  */
-export function route({ method, path, query, body, range }, ctx) {
+export function route({ method, path, query, body, range, auth }, ctx) {
+  const S = serverOf(ctx);
   if (path === '/socket.io/') {
     // Engine.IO 4 over polling, just enough for socket.io-client to connect and stay quiet.
     if (method === 'GET' && !query.sid) return text('0{"sid":"demo-sid","upgrades":[],"pingInterval":3600000,"pingTimeout":3600000,"maxPayload":1000000}');
@@ -286,13 +314,36 @@ export function route({ method, path, query, body, range }, ctx) {
   if (path === '/api/proxy') {
     const all = silence();
     const m = /bytes=(\d*)-(\d*)/.exec(range || '');
+    S.proxy.push({ t: query.t, from: m && m[1] ? Number(m[1]) : 0 });
+    // limitMedia: the first link gives 5 seconds, then the next range waits (the test answers it 403).
+    if (S.limitMedia && query.t === 'demo-media' && m) {
+      const from = m[1] ? Number(m[1]) : 0;
+      if (from >= FIRST_CHUNK) return { hold: true, name: 'media' };
+      const to = Math.min(FIRST_CHUNK - 1, m[2] ? Number(m[2]) : FIRST_CHUNK - 1);
+      return { status: 206, type: 'audio/wav', body: all.subarray(from, to + 1), headers: { 'content-range': `bytes ${from}-${to}/${all.length}`, 'accept-ranges': 'bytes' } };
+    }
     if (!m) return { status: 200, type: 'audio/wav', body: all, headers: { 'accept-ranges': 'bytes' } };
     const from = m[1] ? Number(m[1]) : 0;
     const to = Math.min(all.length - 1, m[2] ? Number(m[2]) : all.length - 1);
     return { status: 206, type: 'audio/wav', body: all.subarray(from, to + 1), headers: { 'content-range': `bytes ${from}-${to}/${all.length}`, 'accept-ranges': 'bytes' } };
   }
-  if (path === '/live.m3u8') return { status: 404, type: 'text/plain', body: 'no live stream in the screen test' };
-  if (path.startsWith('/api/')) return api(method, path.slice(4), query, body);
+  if (path === '/live.m3u8') {
+    // A live playlist (one segment that never arrives: "playing" is this request, not a picture).
+    // A link of an older server answers 401, as a restarted server does.
+    const t = String(query.t);
+    const ok = [1, 2, 3, 4, 5, 6].some((n) => t === linkToken(S.gen, n));
+    S.live.push({ t, ok });
+    if (!ok) return { status: 401, type: 'text/plain', body: 'link expired', expected: true };
+    return { status: 200, type: 'application/vnd.apple.mpegurl', body: '#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:0\n#EXTINF:6,\n/live-seg/0.ts\n' };
+  }
+  if (path.startsWith('/live-seg/')) return { hold: true, name: 'seg' };
+  if (path.startsWith('/api/')) {
+    const p = path.slice(4);
+    if (S.validToken && !p.startsWith('/auth/') && auth !== `Bearer ${S.validToken}`) return { ...json({ error: 'Unauthorized' }, 401), expected: true };
+    const r = api(method, p, query, body, ctx);
+    if (r && S.versioned) r.headers = { ...(r.headers || {}), 'x-catalog-version': `S${S.gen + 1}.1`, 'x-home-version': `S${S.gen + 1}.1`, date: new Date().toUTCString() };
+    return r;
+  }
   return null;
 }
 

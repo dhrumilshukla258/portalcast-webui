@@ -20,7 +20,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { route, ORIGIN, FAKE_TOKEN, USER, DEVICE_CODE, SIGNS } from './fixtures.mjs';
+import { route, ORIGIN, FAKE_TOKEN, FAKE_TOKEN_2, USER, DEVICE_CODE, SIGNS, serverOf, restartServer } from './fixtures.mjs';
 
 const T0 = Date.now();
 const args = (() => {
@@ -157,6 +157,18 @@ const PAGE_HELPERS = `(function () {
     return null;
   };
   T.clickCard = function (title) { var c = T.card(title); if (!c) return false; c.click(); return true; };
+  // Presses the innermost visible element that holds the text (the press reaches the row around it).
+  T.clickDeep = function (text) {
+    var all = document.body.querySelectorAll('*');
+    for (var i = 0; i < all.length; i++) {
+      var el = all[i];
+      if (/^(SCRIPT|STYLE)$/.test(el.tagName) || label(el).indexOf(text) < 0 || !seen(el)) continue;
+      var deeper = false;
+      for (var c = el.firstElementChild; c; c = c.nextElementSibling) if (label(c).indexOf(text) >= 0 && seen(c)) { deeper = true; break; }
+      if (!deeper) { el.click(); return true; }
+    }
+    return false;
+  };
   T.type = function (value) {
     var inputs = T.find({ sel: 'input[type="search"],input[type="text"],input:not([type])' });
     if (!inputs.length) return false;
@@ -329,7 +341,7 @@ class Page {
       const hdr = (n) => Object.entries(request.headers || {}).find(([k]) => k.toLowerCase() === n)?.[1];
       let body = request.postData;
       if (body && /json/.test(hdr('content-type') || '')) { try { body = JSON.parse(body); } catch { /* keep text */ } }
-      const r = route({ method: request.method, path: url.pathname, query, body, range: hdr('range') }, this.ctx);
+      const r = route({ method: request.method, path: url.pathname, query, body, range: hdr('range'), auth: hdr('authorization') }, this.ctx);
       if (r?.hold) {
         if (this.ctx.pendingSio && r.name === 'sio') { const b = this.ctx.pendingSio; this.ctx.pendingSio = null; return void (await fulfill({ status: 200, type: 'text/plain; charset=UTF-8', body: b })); }
         this.held.set(r.name, fulfill); // a long poll: answered when something releases it, else open
@@ -341,7 +353,8 @@ class Page {
           if (f) { this.held.delete(r.release.name); await f({ status: 200, type: 'text/plain; charset=UTF-8', body: r.release.body }); }
           else this.ctx.pendingSio = r.release.body;
         }
-        if (r.status >= 400) this.problem(`request answered ${r.status}: ${request.method} ${url.pathname}`);
+        if (r.delayMs) await sleep(r.delayMs);
+        if (r.status >= 400 && !r.expected) this.problem(`request answered ${r.status}: ${request.method} ${url.pathname}`);
         return void (await fulfill(r));
       }
       const s = request.method === 'GET' || request.method === 'HEAD' ? staticFile(this.run.dist, url.pathname) : null;
@@ -506,7 +519,188 @@ const SESSIONS = {
     }, `__t.text(${JSON.stringify(SIGNS.setting)})`, [{ name: 'a setting', spec: { text: SIGNS.setting, has: true } }]);
   },
 };
-const SCREEN_NAMES = { signin: ['signin'], browse: ['home', 'movies', 'film', 'series', 'live', 'sports', 'search', 'mylist', 'filters'], player: ['player'], admin: ['admin', 'settings'] };
+// ---- Flows: what the owner met, played through. Each fails without the fix that came with it. -------
+const VIDEO = `document.querySelector('video')`;
+const VIDEO_PLAYING = `(function(){var v=${VIDEO};return !!v&&!v.error&&v.readyState>=3&&v.currentTime>0.5;})()`;
+
+/** One flow: its result row and picture, like a screen's. Never throws. */
+async function flow(p, name, run) {
+  p.cur = name;
+  const t0 = Date.now();
+  const before = p.problems.length;
+  try { await run(); } catch (e) { p.problem(e.message); }
+  try { await p.shot(name); } catch (e) { p.problem(`no picture: ${e.message}`); }
+  p.results.push({ screen: name, ms: Date.now() - t0, problems: p.problems.slice(before).filter((x) => x.screen === name).map((x) => x.msg) });
+}
+/** Waits (in this script) for something the invented server saw. */
+async function waitNode(cond, ms, what) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) { if (cond()) return; await sleep(40); }
+  throw new Error(`not seen within ${ms / 1000}s: ${what}`);
+}
+/** An error toast on screen fails the flow, with its words. */
+async function noErrorToast(p) {
+  const shown = await p.ev(`(function(){var e=__t.find({sel:'.Toastify__toast--error'})[0];return e?e.innerText.replace(/\\s+/g,' ').slice(0,100):'';})()`);
+  if (shown) throw new Error(`an error is shown: "${shown}"`);
+}
+/** Live TV with its channels listed (phones: All Channels first), from wherever the page is. */
+async function openChannels(p) {
+  await p.click('Live TV', 'Live TV');
+  await p.waitFor('Live TV view', `${LIVE_SIGN} || __t.has({text:'All Channels',has:true})`);
+  if (!(await p.ev(LIVE_SIGN))) await p.click('All Channels', { text: 'All Channels', has: true });
+  await p.waitFor('the channel list', `__t.text(${JSON.stringify(SIGNS.channel)})`);
+}
+async function toLive(p) {
+  await p.go('#/');
+  await p.waitFor('Home', HOME_SIGN, 6000);
+  await openChannels(p);
+}
+async function pressChannel(p, name) {
+  await p.waitFor(`channel ${name} (to press)`, `__t.text(${JSON.stringify(name)})`, 3000);
+  if (!(await p.ev(`__t.clickDeep(${JSON.stringify(name)})`))) throw new Error(`cannot press ${name}`);
+}
+/** The page is a new one: waits until the marker set before is gone, then for Home. */
+async function afterReload(p) {
+  await p.ev('window.__still = 1');
+  await p.cdp.send('Page.reload');
+  await p.waitFor('the page reloaded', 'window.__still !== 1', 8000);
+  await p.waitFor('Home after the reload', HOME_SIGN, 8000);
+}
+/** The channel plays on its NEW link: the server saw it, nothing is shown as an error, no reload. */
+async function playsNewLink(p, S, token) {
+  try {
+    await waitNode(() => S.live.some((x) => x.ok && x.t === token), 10000, `the new link ${token} was asked for`);
+  } catch (e) {
+    const shown = await p.ev(`(function(){var e=__t.find({sel:'.Toastify__toast'})[0];return e?e.innerText.replace(/\\s+/g,' ').slice(0,80):'';})()`);
+    throw new Error(`${e.message} (links asked: ${S.live.map((x) => `${x.t}${x.ok ? '' : ' refused'}`).join(', ') || 'none'}; shown: "${shown}")`);
+  }
+  await sleep(300); // an error would show now
+  await noErrorToast(p);
+  if (!(await p.ev('window.__still === 1'))) throw new Error('the page was reloaded');
+}
+
+const FLOW_SESSIONS = {
+  // The page is open on Live TV, the server restarts (its old links answer 401), a channel is pressed:
+  // it plays the new link, no reload, no error. With the code of 7257726 the old link played and the
+  // 401 was shown as an error: nothing asked for a new one (no `g1c1` request, an error toast).
+  'flow-restart': async (p) => {
+    const S = serverOf(p.ctx); S.versioned = true;
+    await p.open(true);
+    await flow(p, 'restart', async () => {
+      await toLive(p);
+      await p.ev('window.__still = 1');
+      restartServer(p.ctx);
+      await pressChannel(p, SIGNS.channel);
+      await playsNewLink(p, S, 'g1c1');
+    });
+  },
+  // The same after a reload, with the old list still kept in the browser: the new list comes slowly
+  // (1.5 s), the channel pressed meanwhile waits for it. With 7257726 the kept list's old link played.
+  'flow-reload': async (p) => {
+    const S = serverOf(p.ctx); S.versioned = true;
+    await p.open(true);
+    await flow(p, 'restart-reload', async () => {
+      await toLive(p);
+      await waitNode(() => S.channelAsks >= 1, 5000, 'the channel list was asked for');
+      await sleep(400); // kept in the browser
+      restartServer(p.ctx);
+      S.channelDelay = 1500;
+      await afterReload(p);
+      await openChannels(p);
+      await p.ev('window.__still = 1');
+      await pressChannel(p, SIGNS.channel);
+      await playsNewLink(p, S, 'g1c1');
+    });
+  },
+  // A film plays; the server refuses the link in the middle (403): it goes on at the same place with a
+  // new link. The invented server gives the first link 5 s, holds the next range, and answers it 403.
+  'flow-refused': async (p) => {
+    const S = serverOf(p.ctx); S.limitMedia = true;
+    await p.open(true);
+    await flow(p, 'film-refused', async () => {
+      await p.go('#/');
+      await p.waitFor('Home', HOME_SIGN, 6000);
+      await p.clickCard(SIGNS.movie);
+      await p.click('Play button', playLabel(p));
+      await p.waitFor('the film plays', VIDEO_PLAYING, 10000);
+      await waitNode(() => p.held.has('media'), 10000, 'the player asked for more of the film');
+      await p.waitFor('5 s played', `${VIDEO}.currentTime >= 4.5`, 8000);
+      const at = await p.ev(`${VIDEO}.currentTime`);
+      const refuse = p.held.get('media'); p.held.delete('media');
+      await refuse({ status: 403, type: 'text/plain', body: 'link refused' });
+      await waitNode(() => S.proxy.some((x) => x.t === 'demo-media-2'), 8000, 'the film was asked for with a new link');
+      await p.waitFor(`the film goes on at ${at.toFixed(1)} s`, `(function(){var v=${VIDEO};return !!v&&!v.error&&v.currentTime>=${at - 1};})()`, 3500);
+      await noErrorToast(p);
+    });
+  },
+  // An episode ends: the next one is offered (button in the last seconds), starts by itself, and Home's
+  // Continue Watching holds one card of the show.
+  'flow-next': async (p) => {
+    await p.open(true);
+    await flow(p, 'next-episode', async () => {
+      await toHome(p);
+      await p.click('Series', 'Series');
+      await p.clickCard(SIGNS.series);
+      await p.waitFor('the episodes', `__t.text(${JSON.stringify(SIGNS.episode)})`, 6000);
+      if (!(await p.ev(`__t.clickDeep(${JSON.stringify(SIGNS.episode)})`))) throw new Error('cannot press the first episode');
+      if (!(await p.ev(`__t.waitUntil(${JSON.stringify(`!!${VIDEO}`)}, 2500)`, true))) await p.click('Play', { sel: 'button', text: 'Play', has: true });
+      await p.waitFor('the episode plays', VIDEO_PLAYING, 10000);
+      await p.ev(`${VIDEO}.currentTime = 31`);
+      await p.waitFor('the button for the next episode', `__t.has({sel:'button',text:'Next episode',has:true})`, 5000);
+      await p.ev(`(function(){var v=${VIDEO};v.currentTime=v.duration-0.4;})()`);
+      await p.waitFor('the next episode starts', `__t.has({sel:'.Toastify__toast',text:'Salt Wind',has:true})`, 8000);
+      await afterReload(p);
+      await p.waitFor('the Continue Watching row', `__t.has({sel:'h1,h2,h3,h4',text:'Continue Watching',has:true})`, 6000);
+      const n = await p.ev(`(function(){
+        var heads = __t.find({sel:'h1,h2,h3,h4'}), me = __t.find({sel:'h1,h2,h3,h4',text:'Continue Watching',has:true})[0], end = null;
+        for (var i = 0; i < heads.length; i++) if (heads[i] === me) { end = heads[i + 1] || null; break; }
+        var cards = __t.find({sel:'[data-focusable]'}).filter(function(c){
+          if (((c.getAttribute('title') || '') + ' ' + (c.innerText || '')).indexOf(${JSON.stringify(SIGNS.series)}) < 0) return false;
+          if (!(me.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING)) return false;
+          return !end || !!(end.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_PRECEDING);
+        });
+        return cards.filter(function(c){ return !cards.some(function(o){ return o !== c && o.contains(c); }); }).length;
+      })()`);
+      if (n !== 1) throw new Error(`Continue Watching has ${n} cards of ${SIGNS.series} (wanted 1)`);
+    });
+  },
+  // The guide shows for a channel (what is on now).
+  'flow-guide': async (p) => {
+    await p.open(true);
+    await flow(p, 'live-guide', async () => {
+      await toLive(p);
+      await p.waitFor('the guide of the first channel', `__t.text('Evening Bulletin 1')`, 6000);
+    });
+  },
+  // The sign-in expires while the page is open: the next request gets a new one, the screen stays as it
+  // is (same page, the typed words kept, results shown), no sign-in page.
+  'flow-expired': async (p) => {
+    const S = serverOf(p.ctx); S.validToken = FAKE_TOKEN;
+    await p.open(true);
+    await flow(p, 'sign-in-expired', async () => {
+      await p.go('#/');
+      await p.waitFor('Home', HOME_SIGN, 6000);
+      await p.click('Search', 'Search');
+      await p.waitFor('search box', `__t.type('harbour')`, 4000);
+      await p.waitFor('first results', `__t.text(${JSON.stringify(SIGNS.movie)})`, 5000);
+      S.validToken = FAKE_TOKEN_2; // the server no longer takes the old one
+      await p.ev(`__t.type('copper')`);
+      await p.waitFor('results after the refresh', `__t.text(${JSON.stringify(SIGNS.listed)})`, 6000);
+      if (S.refreshes < 1) throw new Error('the sign-in was not refreshed');
+      const st = JSON.parse(await p.ev(`JSON.stringify({ token: localStorage.getItem('auth_token'), hash: location.hash, login: !!document.querySelector('input[type="password"]'), typed: (__t.find({sel:'input[type="search"],input[type="text"],input:not([type])'})[0] || {}).value })`));
+      if (st.token !== FAKE_TOKEN_2) throw new Error('the new sign-in was not kept');
+      if (st.login || /login/.test(st.hash)) throw new Error(`sent to the sign-in page (${st.hash})`);
+      if (st.typed !== 'copper') throw new Error(`the typed words were lost ("${st.typed}")`);
+      await noErrorToast(p);
+    });
+  },
+};
+Object.assign(SESSIONS, FLOW_SESSIONS);
+
+const SCREEN_NAMES = { signin: ['signin'], browse: ['home', 'movies', 'film', 'series', 'live', 'sports', 'search', 'mylist', 'filters'], player: ['player'], admin: ['admin', 'settings'],
+  'flow-restart': ['restart'], 'flow-reload': ['restart-reload'], 'flow-refused': ['film-refused'], 'flow-next': ['next-episode'], 'flow-guide': ['live-guide'], 'flow-expired': ['sign-in-expired'] };
+const FLOW_SIZES = ['390x844', '1366x768', 'tv-1920x1080'];
+const isFlow = (session) => session.startsWith('flow-');
 
 const LG_UA = 'Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/79.0.3945.79 Safari/537.36 WebAppManager';
 let VARIANTS = [
@@ -549,18 +743,25 @@ function cleanup() {
 }
 
 function report(extra = []) {
-  const screens = [...new Set(Object.values(SCREEN_NAMES).flat())].filter((s) => !args.only || args.only.split(',').includes(s));
+  const picked = (s) => !args.only || args.only.split(',').includes(s);
+  const screens = Object.keys(SCREEN_NAMES).filter((k) => !isFlow(k)).flatMap((k) => SCREEN_NAMES[k]).filter(picked);
+  const flows = Object.keys(SCREEN_NAMES).filter(isFlow).flatMap((k) => SCREEN_NAMES[k]).filter(picked);
   const cols = VARIANTS.map((v) => v.id);
+  const flowCols = cols.filter((c) => FLOW_SIZES.includes(c));
   const cell = (s, v) => {
     const r = results.filter((x) => x.screen === s && x.variant === v);
     if (!r.length) return '-';
     const n = r.reduce((a, x) => a + x.problems.length, 0);
     return n ? `FAIL ${n}` : 'ok';
   };
-  const w0 = Math.max(8, ...screens.map((s) => s.length));
+  const w0 = Math.max(8, ...screens.map((s) => s.length), ...flows.map((s) => s.length));
   const line = (a, b) => a.padEnd(w0) + ' ' + b.map((c) => c.padEnd(13)).join('');
   console.log('\n' + line('screen', cols));
   for (const s of screens) console.log(line(s, cols.map((v) => cell(s, v))));
+  if (flows.length) {
+    console.log('\n' + line('flows', flowCols));
+    for (const s of flows) console.log(line(s, flowCols.map((v) => cell(s, v))));
+  }
   const lines = [];
   for (const r of results) for (const m of r.problems) lines.push(`${r.variant} ${r.screen}: ${m}`);
   for (const e of extra) lines.push(e);
@@ -599,7 +800,7 @@ async function main() {
 
   const wanted = (s) => !args.only || SCREEN_NAMES[s].some((n) => args.only.split(',').includes(n));
   const jobs = [];
-  for (const v of VARIANTS) for (const s of Object.keys(SESSIONS)) if (wanted(s)) jobs.push({ v, s });
+  for (const v of VARIANTS) for (const s of Object.keys(SESSIONS)) if (wanted(s) && (!isFlow(s) || FLOW_SIZES.includes(v.id))) jobs.push({ v, s });
   const limit = args.jobs || Math.max(6, os.availableParallelism() * 2);
   const extra = [];
   const pages = [];

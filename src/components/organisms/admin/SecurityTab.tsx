@@ -27,6 +27,9 @@ const KIND_LABEL: Record<string, string> = {
   ip_banned: 'Address banned',
   ip_unbanned: 'Ban lifted',
   setting_changed: 'Setting changed by an admin',
+  account_changed: 'Account changed by an admin',
+  sessions_revoked: 'Signed out everywhere by an admin',
+  stream_failure_changed: 'Broken stream changed by an admin',
 };
 
 const SEVERE = new Set(['refresh_reuse', 'image_proxy_blocked', 'forbidden', 'ip_banned', 'suspicious_request']);
