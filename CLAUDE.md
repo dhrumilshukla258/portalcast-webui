@@ -15,8 +15,8 @@ is the sibling client: same features, same behaviour, separate code.
 - `npm run dev` (port 5173, proxies the API to a local server), `npm run build` (`tsc -b`, `vite build`,
   then `scripts/sync-dist.mjs` copies `dist/` to `../portalcast-server/public`), `npm run tv-apps`,
   `npm run lint`, `npm run format:check`.
-- Builds and checks run on kiln (`kiln.toml`: `npx tsc -b`, `npx vite build`, `node --test tests/noCdn.test.mjs`),
-  not on the dev machine. `scripts/*-check.*` are small checks for one area; `tests/*.test.mjs` run with `node --test`.
+- Builds and checks run on kiln (`kiln.toml`), not on the dev machine: `check` day to day (types and tests),
+  `linux` when the bundle is needed. `scripts/*-check.*` are small checks for one area; `tests/*.test.mjs` run with `node --test`.
 - Browsers from 2018 must keep working (`SUPPORTED` in `vite.config.ts`: Chrome 68, Safari/iOS 12,
   Firefox 78, Edge 79). No newer CSS or JS without a fallback; `scripts/old-browser-css-check.mjs` guards CSS.
 - A change is live only after the build is copied into the server's `public/` and the server is deployed:

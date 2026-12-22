@@ -1,0 +1,612 @@
+// Screen test: opens the built web app (dist/) in headless Chrome and looks at every main screen at
+// five sizes. Plain Node (built-in WebSocket and fetch), no package. See docs/skill-build-deploy.md.
+//
+//   node scripts/screens/check.mjs [--chrome PATH] [--dist dist] [--out screens] [--only a,b]
+//                                  [--sizes 390x844,tv-1920x1080] [--jobs N] [--no-sandbox] [--budget-s 55]
+//
+// Chrome: --chrome, else env PORTALCAST_CHROME / CHROME_PATH / CHROME_BIN / PORTALCAST_CHROME_DIR,
+// else any env variable with "chrome" in its name, else PATH. Exit 1 on any problem.
+//
+// Browser calls used (all in Chrome 69 too, except where marked): Target.createBrowserContext /
+// createTarget / closeTarget / disposeBrowserContext, Page.enable / navigate / reload /
+// captureScreenshot / addScriptToEvaluateOnNewDocument, Runtime.enable / evaluate (awaitPromise,
+// returnByValue) / exceptionThrown / consoleAPICalled, Log.entryAdded, Emulation.setDeviceMetricsOverride /
+// setUserAgentOverride / setTouchEmulationEnabled, Fetch.enable / requestPaused / fulfillRequest /
+// failRequest (Chrome 66+, experimental), Input.dispatchKeyEvent / dispatchMouseEvent.
+// NOT in Chrome 69 (tried, failure ignored): Emulation.setEmulatedMedia with `features` (79+: reduced
+// motion; the app's intro then runs, it only costs time). Not used because missing in 69: Target.attachToTarget
+// with flatten (each page gets its own WebSocket instead) and captureBeyondViewport.
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { route, ORIGIN, FAKE_TOKEN, USER, DEVICE_CODE, SIGNS } from './fixtures.mjs';
+
+const T0 = Date.now();
+const args = (() => {
+  const a = { chrome: '', dist: 'dist', out: 'screens', only: '', sizes: '', jobs: 0, noSandbox: false, budget: 55 };
+  const v = process.argv.slice(2);
+  for (let i = 0; i < v.length; i++) {
+    const k = v[i];
+    if (k === '--chrome') a.chrome = v[++i];
+    else if (k === '--dist') a.dist = v[++i];
+    else if (k === '--out') a.out = v[++i];
+    else if (k === '--only') a.only = v[++i];
+    else if (k === '--sizes') a.sizes = v[++i];
+    else if (k === '--jobs') a.jobs = Number(v[++i]);
+    else if (k === '--budget-s') a.budget = Number(v[++i]);
+    else if (k === '--no-sandbox') a.noSandbox = true;
+    else { console.error(`unknown argument ${k}`); process.exit(2); }
+  }
+  return a;
+})();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const log = (m) => console.log(`[${((Date.now() - T0) / 1000).toFixed(1)}s] ${m}`);
+
+// ---- Finding Chrome -----------------------------------------------------------------------
+const BIN_NAMES = ['chrome', 'chrome.exe', 'google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser', 'chrome-for-testing', 'Google Chrome for Testing'];
+function isFile(p) { try { return fs.statSync(p).isFile(); } catch { return false; } }
+function isDir(p) { try { return fs.statSync(p).isDirectory(); } catch { return false; } }
+/** A binary named like Chrome inside `dir`, looking down a few levels (chrome-linux64/chrome). */
+function binIn(dir, depth = 4) {
+  const queue = [[dir, 0]];
+  while (queue.length) {
+    const [d, n] = queue.shift();
+    let ents = [];
+    try { ents = fs.readdirSync(d, { withFileTypes: true }); } catch { continue; }
+    for (const e of ents) if (e.isFile() && BIN_NAMES.includes(e.name) && !e.name.endsWith('.sh')) return path.join(d, e.name);
+    if (n < depth) for (const e of ents) if (e.isDirectory()) queue.push([path.join(d, e.name), n + 1]);
+  }
+  return null;
+}
+function findChrome() {
+  const looked = [];
+  const tryPath = (label, p) => {
+    if (!p) { looked.push(`${label}: not set`); return null; }
+    if (isFile(p)) { looked.push(`${label}: ${p} (file)`); return p; }
+    if (isDir(p)) { const b = binIn(p); looked.push(`${label}: ${p} (folder, ${b ? 'found ' + b : 'no chrome inside'})`); return b; }
+    looked.push(`${label}: ${p} (does not exist)`);
+    return null;
+  };
+  const named = [['--chrome', args.chrome], ...['PORTALCAST_CHROME', 'CHROME_PATH', 'CHROME_BIN', 'GOOGLE_CHROME_BIN', 'PORTALCAST_CHROME_DIR'].map((k) => [`env ${k}`, process.env[k]])];
+  for (const [l, p] of named) { const r = tryPath(l, p); if (r) return { bin: r, looked }; }
+  for (const [k, v] of Object.entries(process.env)) {
+    if (/chrome/i.test(k) && !named.some(([l]) => l === `env ${k}`)) { const r = tryPath(`env ${k}`, v); if (r) return { bin: r, looked }; }
+  }
+  const dirs = (process.env.PATH || process.env.Path || '').split(path.delimiter).filter(Boolean);
+  for (const d of dirs) {
+    for (const n of BIN_NAMES) if (isFile(path.join(d, n))) { looked.push(`PATH: ${path.join(d, n)}`); return { bin: path.join(d, n), looked }; }
+    if (/chrome|chromium/i.test(d)) { const r = tryPath('PATH folder', d); if (r) return { bin: r, looked }; }
+  }
+  looked.push(`PATH (${dirs.length} folders, none holds ${BIN_NAMES.slice(0, 5).join('/')}...): ${dirs.join(path.delimiter)}`);
+  return { bin: null, looked };
+}
+
+// ---- DevTools client ------------------------------------------------------------------------
+class Cdp {
+  constructor(url) {
+    this.ws = new WebSocket(url);
+    this.id = 0; this.wait = new Map(); this.handlers = new Map(); this.closed = false;
+    this.ready = new Promise((res, rej) => { this.ws.addEventListener('open', res); this.ws.addEventListener('error', () => rej(new Error(`cannot connect ${url}`))); });
+    this.ws.addEventListener('message', (e) => {
+      const m = JSON.parse(e.data);
+      if (m.id) { const w = this.wait.get(m.id); if (w) { this.wait.delete(m.id); m.error ? w.rej(new Error(`${w.method}: ${m.error.message}`)) : w.res(m.result); } }
+      else (this.handlers.get(m.method) || []).forEach((h) => h(m.params));
+    });
+    this.ws.addEventListener('close', () => { this.closed = true; for (const w of this.wait.values()) w.rej(new Error(`${w.method}: connection closed`)); this.wait.clear(); });
+  }
+  send(method, params = {}) {
+    return new Promise((res, rej) => {
+      if (this.closed) return rej(new Error(`${method}: connection closed`));
+      const id = ++this.id; this.wait.set(id, { res, rej, method });
+      this.ws.send(JSON.stringify({ id, method, params }));
+    });
+  }
+  on(method, fn) { (this.handlers.get(method) || this.handlers.set(method, []).get(method)).push(fn); }
+  close() { try { this.ws.close(); } catch { /* gone */ } }
+}
+
+// ---- What the page gets: helpers, run inside every page (plain old syntax: Chrome 69 reads it) ----
+const PAGE_HELPERS = `(function () {
+  if (window.__t) return;
+  var T = window.__t = {};
+  function seen(el) {
+    var r = el.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) return false;
+    for (var a = el; a && a.nodeType === 1; a = a.parentElement) {
+      var s = getComputedStyle(a);
+      if (s.display === 'none' || s.visibility === 'hidden' || parseFloat(s.opacity) < 0.02) return false;
+    }
+    return true;
+  }
+  T.seen = seen;
+  function label(el) { return String(el.getAttribute('aria-label') || el.getAttribute('title') || el.innerText || el.textContent || '').replace(/\\s+/g, ' ').trim(); }
+  // spec: string (exact label) or { sel, text, has (contains), all (also hidden ones) }
+  T.find = function (spec) {
+    if (typeof spec === 'string') spec = { text: spec };
+    var list = [].slice.call(document.querySelectorAll(spec.sel || 'button,a,[role="button"],[role="tab"],[data-focusable],input,h1,h2,h3,label,span,p'));
+    var out = [];
+    for (var i = 0; i < list.length; i++) {
+      var el = list[i];
+      if (spec.text != null) {
+        var t = label(el);
+        if (spec.has ? t.indexOf(spec.text) < 0 : t !== spec.text) continue;
+      }
+      if (!spec.all && !seen(el)) continue;
+      out.push(el);
+    }
+    return out;
+  };
+  T.has = function (spec) { return T.find(spec).length > 0; };
+  T.text = function (s) { return document.body.innerText.indexOf(s) >= 0; };
+  T.click = function (spec) {
+    var el = T.find(spec)[0];
+    if (!el) return false;
+    el.click();
+    return true;
+  };
+  // A poster by its title: the card itself, or (TV posters) the box before the caption.
+  T.card = function (title) {
+    var cards = T.find({ sel: '[data-focusable]' }), i;
+    for (i = 0; i < cards.length; i++) if ((cards[i].getAttribute('title') || '') === title || (cards[i].innerText || '').indexOf(title) >= 0) return cards[i];
+    var caps = T.find({ sel: 'p', text: title });
+    for (i = 0; i < caps.length; i++) {
+      var prev = caps[i].previousElementSibling;
+      if (prev && prev.hasAttribute('data-focusable')) return prev;
+    }
+    return null;
+  };
+  T.clickCard = function (title) { var c = T.card(title); if (!c) return false; c.click(); return true; };
+  T.type = function (value) {
+    var inputs = T.find({ sel: 'input[type="search"],input[type="text"],input:not([type])' });
+    if (!inputs.length) return false;
+    var el = inputs[0];
+    var set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    el.focus();
+    set.call(el, value);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  };
+  T.focused = function () {
+    var el = document.querySelector('.focused');
+    if (!el) return null;
+    var r = el.getBoundingClientRect();
+    return { key: el.tagName + '|' + label(el).slice(0, 40) + '|' + Math.round(r.left) + ',' + Math.round(r.top), inside: r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight };
+  };
+  function desc(el) {
+    var r = el.getBoundingClientRect();
+    return el.tagName.toLowerCase() + (el.className && typeof el.className === 'string' ? '.' + el.className.split(/\\s+/).slice(0, 2).join('.') : '') +
+      ' "' + label(el).slice(0, 24) + '" x ' + Math.round(r.left) + '..' + Math.round(r.right);
+  }
+  function clipped(el, vw) {
+    for (var a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+      if (getComputedStyle(a).overflowX !== 'visible') {
+        var r = a.getBoundingClientRect();
+        if (r.right <= vw + 2 && r.left >= -2) return true;
+      }
+    }
+    return false;
+  }
+  // Problems on screen now: sideways overflow, and the listed important elements.
+  T.audit = function (must) {
+    var vw = document.documentElement.clientWidth, vh = innerHeight, bad = [];
+    var sw = Math.max(document.documentElement.scrollWidth, document.body ? document.body.scrollWidth : 0);
+    if (sw > vw + 1) bad.push('page is ' + (sw - vw) + 'px wider than the screen');
+    var all = document.querySelectorAll('body *'), found = 0;
+    for (var i = 0; i < all.length && found < 3; i++) {
+      var el = all[i];
+      if (!/^(BUTTON|A|INPUT|IMG|H1|H2|H3|H4|P|LABEL|SELECT|TEXTAREA)$/.test(el.tagName) && !el.hasAttribute('data-focusable')) continue;
+      var r = el.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2 || (r.right <= vw + 2 && r.left >= -2)) continue;
+      if (!seen(el) || clipped(el, vw)) continue;
+      bad.push('sticks out sideways: ' + desc(el)); found++;
+    }
+    (must || []).forEach(function (m) {
+      var spec = m.spec; if (typeof spec === 'string') spec = { text: spec };
+      var els = T.find(Object.assign({}, spec, { all: true }));
+      if (!els.length) { bad.push('missing: ' + m.name); return; }
+      var ok = els.filter(seen);
+      if (!ok.length) { bad.push('no size or hidden: ' + m.name); return; }
+      var r = ok[0].getBoundingClientRect(), e = 2;
+      var inside = m.full ? (r.left >= -e && r.top >= -e && r.right <= vw + e && r.bottom <= vh + e)
+        : (r.right > 0 && r.left < vw + e && r.bottom > 0 && r.top < vh);
+      if (!inside) bad.push('outside the screen: ' + m.name + ' at ' + Math.round(r.left) + ',' + Math.round(r.top) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height));
+    });
+    return bad;
+  };
+  T.waitUntil = function (src, ms) {
+    return new Promise(function (resolve) {
+      var f = new Function('return (' + src + ');'), t0 = Date.now();
+      (function tick() {
+        var ok = false;
+        try { ok = !!f(); } catch (e) { ok = false; }
+        if (ok) return resolve(true);
+        if (Date.now() - t0 > ms) return resolve(false);
+        setTimeout(tick, 40);
+      })();
+    });
+  };
+})();`;
+
+const seedScript = (authed) => `(function () {
+  try {
+    if (location.origin !== ${JSON.stringify(ORIGIN)}) return;
+    ${authed ? `localStorage.setItem('auth_token', ${JSON.stringify(FAKE_TOKEN)});
+    localStorage.setItem('refresh_token', ${JSON.stringify(FAKE_TOKEN)});
+    localStorage.setItem('auth_user', ${JSON.stringify(JSON.stringify(USER))});` : ''}
+    localStorage.setItem('device_id', 'screen-test-device');
+  } catch (e) {}
+})();`;
+
+// ---- Static files of dist/ ------------------------------------------------------------------
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.woff': 'font/woff', '.wav': 'audio/wav', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain', '.map': 'application/json' };
+const fileCache = new Map();
+function staticFile(distDir, pathname) {
+  const rel = decodeURIComponent(pathname === '/' ? '/index.html' : pathname);
+  if (rel.includes('..')) return null;
+  if (fileCache.has(rel)) return fileCache.get(rel);
+  const full = path.join(distDir, rel);
+  let res = null;
+  if (isFile(full)) res = { status: 200, type: TYPES[path.extname(full).toLowerCase()] || 'application/octet-stream', body: fs.readFileSync(full) };
+  fileCache.set(rel, res);
+  return res;
+}
+
+// ---- One page -------------------------------------------------------------------------------
+class Page {
+  constructor(run, variant, session) {
+    this.run = run; this.v = variant; this.session = session;
+    this.cur = '(start)'; this.problems = []; this.ctx = {}; this.held = new Map();
+    this.sentUnknown = new Set();
+  }
+  problem(msg) {
+    const key = `${this.cur}|${msg}`;
+    if (this.seen?.has(key)) return;
+    (this.seen ||= new Set()).add(key);
+    this.problems.push({ screen: this.cur, msg });
+  }
+  async open(authed) {
+    const v = this.v;
+    const run = this.run;
+    const bc = await run.browser.send('Target.createBrowserContext');
+    this.contextId = bc.browserContextId;
+    const t = await run.browser.send('Target.createTarget', { url: 'about:blank', width: v.w, height: v.h, browserContextId: this.contextId });
+    this.targetId = t.targetId;
+    this.cdp = new Cdp(`ws://127.0.0.1:${run.port}/devtools/page/${t.targetId}`);
+    await this.cdp.ready;
+    const c = this.cdp;
+    c.on('Fetch.requestPaused', (p) => this.onRequest(p));
+    c.on('Runtime.exceptionThrown', (p) => {
+      const d = p.exceptionDetails || {};
+      this.problem(`script error: ${(d.exception && (d.exception.description || d.exception.value)) || d.text} ${d.url ? '(' + d.url.split('/').pop() + ':' + d.lineNumber + ')' : ''}`.slice(0, 200));
+    });
+    c.on('Runtime.consoleAPICalled', (p) => {
+      if (p.type !== 'error') return;
+      const msg = (p.args || []).map((a) => a.value ?? a.description ?? '').join(' ');
+      if (/^API Error:|Failed to load resource/.test(msg)) return; // already counted as a request
+      this.problem(`console.error: ${msg}`.slice(0, 200));
+    });
+    await Promise.all([c.send('Page.enable'), c.send('Runtime.enable'), c.send('Log.enable').catch(() => {})]);
+    await c.send('Emulation.setDeviceMetricsOverride', { width: v.w, height: v.h, deviceScaleFactor: 1, mobile: !!v.mobile });
+    if (v.mobile) await c.send('Emulation.setTouchEmulationEnabled', { enabled: true }).catch(() => {});
+    if (v.ua) await c.send('Emulation.setUserAgentOverride', { userAgent: v.ua });
+    await c.send('Emulation.setEmulatedMedia', { media: '', features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }).catch(() => {});
+    await c.send('Page.addScriptToEvaluateOnNewDocument', { source: seedScript(authed) });
+    await c.send('Page.addScriptToEvaluateOnNewDocument', { source: PAGE_HELPERS });
+    await c.send('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
+  }
+  async onRequest(p) {
+    const { requestId, request } = p;
+    const c = this.cdp;
+    const fulfill = (r) => {
+      const body = Buffer.isBuffer(r.body) ? r.body : Buffer.from(String(r.body ?? ''));
+      const headers = [{ name: 'Content-Type', value: r.type || 'text/plain' }, { name: 'Cache-Control', value: 'no-store' }];
+      for (const [k, val] of Object.entries(r.headers || {})) headers.push({ name: k, value: String(val) });
+      return c.send('Fetch.fulfillRequest', { requestId, responseCode: r.status, responseHeaders: headers, body: body.toString('base64') }).catch(() => {});
+    };
+    try {
+      const url = new URL(request.url);
+      if (url.origin !== ORIGIN) {
+        // The one outside file the app asks for by design (Google's sign-in button): an empty script.
+        if (url.hostname === 'accounts.google.com') return void (await fulfill({ status: 200, type: 'text/javascript', body: '' }));
+        this.problem(`outside request blocked: ${request.method} ${url.origin}${url.pathname}`);
+        return void (await c.send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' }).catch(() => {}));
+      }
+      const query = Object.fromEntries(url.searchParams);
+      const hdr = (n) => Object.entries(request.headers || {}).find(([k]) => k.toLowerCase() === n)?.[1];
+      let body = request.postData;
+      if (body && /json/.test(hdr('content-type') || '')) { try { body = JSON.parse(body); } catch { /* keep text */ } }
+      const r = route({ method: request.method, path: url.pathname, query, body, range: hdr('range') }, this.ctx);
+      if (r?.hold) {
+        if (this.ctx.pendingSio && r.name === 'sio') { const b = this.ctx.pendingSio; this.ctx.pendingSio = null; return void (await fulfill({ status: 200, type: 'text/plain; charset=UTF-8', body: b })); }
+        this.held.set(r.name, fulfill); // a long poll: answered when something releases it, else open
+        return;
+      }
+      if (r) {
+        if (r.release) {
+          const f = this.held.get(r.release.name);
+          if (f) { this.held.delete(r.release.name); await f({ status: 200, type: 'text/plain; charset=UTF-8', body: r.release.body }); }
+          else this.ctx.pendingSio = r.release.body;
+        }
+        if (r.status >= 400) this.problem(`request answered ${r.status}: ${request.method} ${url.pathname}`);
+        return void (await fulfill(r));
+      }
+      const s = request.method === 'GET' || request.method === 'HEAD' ? staticFile(this.run.dist, url.pathname) : null;
+      if (s) return void (await fulfill(s));
+      const isPage = request.method === 'GET' && !path.extname(url.pathname) && !url.pathname.startsWith('/api/');
+      if (isPage) return void (await fulfill(staticFile(this.run.dist, '/')));
+      this.problem(`unknown request (no fixture, no file): ${request.method} ${url.pathname}`);
+      await fulfill({ status: 404, type: 'application/json', body: '{"error":"unknown in the screen test"}' });
+    } catch (e) {
+      this.problem(`interception failed: ${e.message}`);
+      await c.send('Fetch.failRequest', { requestId, errorReason: 'Failed' }).catch(() => {});
+    }
+  }
+  async ev(expr, awaitPromise = false) {
+    const r = await this.cdp.send('Runtime.evaluate', { expression: expr, awaitPromise, returnByValue: true });
+    if (r.exceptionDetails) throw new Error(`page script: ${r.exceptionDetails.exception?.description || r.exceptionDetails.text}`);
+    return r.result.value;
+  }
+  async go(hash) { await this.cdp.send('Page.navigate', { url: `${ORIGIN}/${hash}` }); }
+  async waitFor(name, cond, ms = 5000) {
+    const ok = await this.ev(`__t.waitUntil(${JSON.stringify(cond)}, ${ms})`, true).catch(() => false);
+    if (!ok) throw new Error(`not shown within ${ms / 1000}s: ${name}`);
+  }
+  has(spec) { return this.ev(`__t.has(${JSON.stringify(spec)})`).catch(() => false); }
+  async click(name, spec) {
+    await this.waitFor(`${name} (to press)`, `__t.has(${JSON.stringify(spec)})`, 3000);
+    if (!(await this.ev(`__t.click(${JSON.stringify(spec)})`))) throw new Error(`cannot press ${name}`);
+  }
+  async clickCard(title) {
+    await this.waitFor(`poster "${title}"`, `__t.card(${JSON.stringify(title)})`, 4000);
+    await this.ev(`__t.clickCard(${JSON.stringify(title)})`);
+  }
+  async key(key, code) {
+    const base = { key, code: key, windowsVirtualKeyCode: code, nativeVirtualKeyCode: code };
+    await this.cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...base });
+    await this.cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...base });
+  }
+  async shot(name) {
+    const r = await this.cdp.send('Page.captureScreenshot', { format: 'png' });
+    const file = path.join(this.run.out, `${name}-${this.v.id}.png`);
+    fs.writeFileSync(file, Buffer.from(r.data, 'base64'));
+  }
+  async close() {
+    this.cdp?.close();
+    await this.run.browser.send('Target.closeTarget', { targetId: this.targetId }).catch(() => {});
+    await this.run.browser.send('Target.disposeBrowserContext', { browserContextId: this.contextId }).catch(() => {});
+  }
+}
+
+const KEYS = { ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Enter: 13, Escape: 27 };
+const NAV = { name: 'tab "Home"', spec: 'Home', full: true };
+
+/** One screen: run `go`, wait for its sign, look at it, take the picture. Never throws. */
+async function screen(p, name, go, sign, must = [], opts = {}) {
+  p.cur = name;
+  const t0 = Date.now();
+  const before = p.problems.length;
+  try {
+    await go();
+    await p.waitFor(`sign of ${name}`, sign, opts.ms || 5000);
+    for (const bad of await p.ev(`__t.audit(${JSON.stringify(must.filter((m) => !(p.v.tv && m.notTv)))})`)) p.problem(bad);
+    if (p.v.tv && !opts.noFocus) await tvFocus(p);
+  } catch (e) {
+    p.problem(e.message);
+  }
+  try { await p.shot(name); } catch (e) { p.problem(`no picture: ${e.message}`); }
+  p.results.push({ screen: name, ms: Date.now() - t0, problems: p.problems.slice(before).filter((x) => x.screen === name).map((x) => x.msg) });
+}
+
+/** TV mode: an arrow key moves the focus ring (class "focused") to another element on screen. */
+async function tvFocus(p) {
+  const first = await p.ev('__t.focused()');
+  let last = first;
+  for (const k of ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp']) {
+    await p.key(k, KEYS[k]);
+    const cond = `(function(){var f=__t.focused();return !!f&&f.key!==${JSON.stringify(first ? first.key : '')};})()`;
+    const moved = await p.ev(`__t.waitUntil(${JSON.stringify(cond)}, 700)`, true);
+    last = await p.ev('__t.focused()');
+    if (moved) break;
+  }
+  if (!last) p.problem('TV: no element has the focus ring after arrow keys');
+  else if (first && last.key === first.key) p.problem('TV: arrow keys do not move the focus');
+  else if (!last.inside) p.problem('TV: the focused element lies outside the screen');
+}
+
+// ---- The screens ----------------------------------------------------------------------------
+const HOME_SIGN = `!!__t.card(${JSON.stringify(SIGNS.movie)})`;
+const chipOn = (label) => `__t.has({sel:'[data-active="true"]',text:${JSON.stringify(label)}}) || __t.has({sel:'button[data-default-focus="true"]',text:${JSON.stringify(label)}})`;
+const BACK = { sel: '[aria-label="Back"]' };
+
+async function toHome(p) {
+  if (await p.has(BACK)) await p.ev(`__t.click(${JSON.stringify(BACK)})`);
+  await p.click('tab "Home"', 'Home').catch(() => {});
+  const ok = await p.ev(`__t.waitUntil(${JSON.stringify(HOME_SIGN)}, 2500)`, true).catch(() => false);
+  if (!ok) { // stuck somewhere: start the page again
+    await p.cdp.send('Page.navigate', { url: `${ORIGIN}/#/` });
+    await p.cdp.send('Page.reload');
+    await p.waitFor('Home after a reload', HOME_SIGN, 6000);
+  }
+}
+
+const SESSIONS = {
+  signin: async (p) => {
+    await p.open(false);
+    const tv = p.v.tv;
+    await screen(p, 'signin', () => p.go('#/login'), tv ? `__t.text(${JSON.stringify(DEVICE_CODE)})` : `__t.has({sel:'input[type="email"]'})`,
+      tv ? [] : [{ name: 'e-mail field', spec: { sel: 'input[type="email"]' } }, { name: 'password field', spec: { sel: 'input[type="password"]' } }, { name: 'submit button', spec: { sel: 'button[type="submit"]' } }],
+      { noFocus: true });
+  },
+  browse: async (p) => {
+    await p.open(true);
+    await screen(p, 'home', () => p.go('#/'), HOME_SIGN, [NAV, { name: 'a poster', spec: { sel: '[data-focusable]', text: SIGNS.movie, has: true }, notTv: true }]);
+    await screen(p, 'movies', async () => { await toHome(p); await p.click('Movies', 'Movies'); }, chipOn('Movies'), [NAV]);
+    await screen(p, 'film', async () => { await p.clickCard(SIGNS.movie); }, `__t.text(${JSON.stringify(SIGNS.movieStory)})`,
+      [{ name: 'Back button', spec: BACK, full: true, notTv: true }, { name: 'Play Movie', spec: 'Play Movie' }]);
+    await screen(p, 'series', async () => { await toHome(p); await p.click('Series', 'Series'); await p.clickCard(SIGNS.series); },
+      `__t.text(${JSON.stringify(SIGNS.episode)}) && __t.text('Season 1')`, [{ name: 'Back button', spec: BACK, full: true, notTv: true }, { name: 'Season 1 tab', spec: 'Season 1', has: true }]);
+    await screen(p, 'live', async () => { await toHome(p); await p.click('Live TV', 'Live TV'); }, `__t.text(${JSON.stringify(SIGNS.channel)})`, [NAV]);
+    await screen(p, 'sports', async () => { await toHome(p); await p.click('Sports', 'Sports'); }, `__t.text(${JSON.stringify(SIGNS.game)})`, [NAV]);
+    await screen(p, 'search', async () => {
+      await toHome(p); await p.click('Search', 'Search');
+      await p.waitFor('search box', `__t.type('harbour')`, 4000);
+    }, `(__t.text(${JSON.stringify(SIGNS.movie)}) || !!__t.card(${JSON.stringify(SIGNS.movie)})) && !__t.has({sel:'[aria-label="Back"]'})`, [NAV, { name: 'search box', spec: { sel: 'input[type="search"],input[type="text"],input:not([type])' } }]);
+    await screen(p, 'mylist', async () => { await toHome(p); await p.click('My List', 'My List'); },
+      `__t.has({sel:'h2',text:'My List'}) && __t.text(${JSON.stringify(SIGNS.listed)})`, [NAV]);
+    await screen(p, 'filters', async () => { await toHome(p); await p.click('Filters', { sel: 'button', text: 'Filters', has: true }); },
+      `__t.has({sel:'[role="dialog"]'}) && __t.text('Genre')`, [{ name: 'filters panel', spec: { sel: '[role="dialog"]' }, full: true }]);
+  },
+  player: async (p) => {
+    await p.open(true);
+    await screen(p, 'player', async () => {
+      await p.go('#/');
+      await p.waitFor('Home', HOME_SIGN, 6000);
+      await p.clickCard(SIGNS.movie);
+      await p.click('Play Movie', 'Play Movie');
+      await p.waitFor('the player', `!!document.querySelector('[data-control="play-pause"]')`, 6000);
+      // Controls show when the pointer moves (or a key is pressed on a TV).
+      for (let i = 0; i < 2; i++) await p.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: Math.round(p.v.w / 2) + i * 5, y: Math.round(p.v.h / 2) });
+      if (p.v.tv) await p.key('ArrowUp', KEYS.ArrowUp);
+    }, `__t.has({sel:'[data-control="play-pause"]'})`, [{ name: 'play/pause button', spec: { sel: '[data-control="play-pause"]' }, full: true }, { name: 'title', spec: { sel: 'h2', text: SIGNS.movie } }], { noFocus: true });
+    const media = await p.ev(`(function(){var v=document.querySelector('video');return v?(v.error?'media error '+v.error.code:'ok'):'no video element';})()`).catch(() => 'unknown');
+    if (media !== 'ok') { p.cur = 'player'; p.problem(`player: ${media}`); p.results[p.results.length - 1].problems.push(`player: ${media}`); }
+  },
+  admin: async (p) => {
+    await p.open(true);
+    await screen(p, 'admin', () => p.go('#/admin'), `(__t.text('All good') || __t.text('Something needs a look')) && __t.text('Watching now')`, [{ name: 'Watching now', spec: { sel: 'h2', text: 'Watching now' } }]);
+    await screen(p, 'settings', async () => {
+      await p.click('Server', { sel: 'button', text: 'Server' });
+      await p.click('Settings & jobs', { sel: 'button', text: 'Settings & jobs' });
+    }, `__t.text(${JSON.stringify(SIGNS.setting)})`, [{ name: 'a setting', spec: { text: SIGNS.setting, has: true } }]);
+  },
+};
+const SCREEN_NAMES = { signin: ['signin'], browse: ['home', 'movies', 'film', 'series', 'live', 'sports', 'search', 'mylist', 'filters'], player: ['player'], admin: ['admin', 'settings'] };
+
+const LG_UA = 'Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/79.0.3945.79 Safari/537.36 WebAppManager';
+let VARIANTS = [
+  { id: '390x844', w: 390, h: 844, mobile: true },
+  { id: '820x1180', w: 820, h: 1180, mobile: true },
+  { id: '1366x768', w: 1366, h: 768 },
+  { id: '1920x1080', w: 1920, h: 1080 },
+  { id: 'tv-1920x1080', w: 1920, h: 1080, tv: true, ua: LG_UA },
+];
+if (args.sizes) VARIANTS = VARIANTS.filter((v) => args.sizes.split(',').includes(v.id));
+
+// ---- Browser start ----------------------------------------------------------------------------
+async function startChrome(bin, noSandbox) {
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'pc-screens-'));
+  const flags = ['--headless', '--disable-gpu', '--mute-audio', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-background-networking',
+    '--disable-sync', '--disable-component-update', '--disable-dev-shm-usage', '--disable-breakpad', '--password-store=basic', '--use-mock-keychain',
+    '--autoplay-policy=no-user-gesture-required', '--force-prefers-reduced-motion', '--remote-allow-origins=*', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'];
+  if (noSandbox) flags.unshift('--no-sandbox');
+  const env = { ...process.env, HOME: profile, XDG_CONFIG_HOME: profile, XDG_CACHE_HOME: profile };
+  const child = spawn(bin, flags, { env, stdio: ['ignore', 'ignore', 'pipe'] });
+  let err = '';
+  child.stderr.on('data', (d) => { err = (err + d).slice(-1500); });
+  let exited = null;
+  child.on('exit', (c, s) => { exited = `exit ${c ?? s}`; });
+  const portFile = path.join(profile, 'DevToolsActivePort');
+  for (let i = 0; i < 200 && !exited && !isFile(portFile); i++) await sleep(50);
+  if (!isFile(portFile)) { try { child.kill('SIGKILL'); } catch { /* gone */ } return { fail: `${exited || 'no DevToolsActivePort in 10 s'}: ${err.trim().split('\n').slice(-6).join(' | ')}`, profile }; }
+  const port = Number(fs.readFileSync(portFile, 'utf8').split('\n')[0]);
+  return { child, profile, port };
+}
+
+// ---- Main -----------------------------------------------------------------------------------------
+const results = []; // { variant, session, screen, ms, problems }
+let chrome = null, finished = false;
+
+function cleanup() {
+  try { chrome?.child?.kill('SIGKILL'); } catch { /* gone */ }
+  if (chrome?.profile) { try { fs.rmSync(chrome.profile, { recursive: true, force: true, maxRetries: 3 }); } catch { /* temp folder: the system cleans it */ } }
+}
+
+function report(extra = []) {
+  const screens = [...new Set(Object.values(SCREEN_NAMES).flat())].filter((s) => !args.only || args.only.split(',').includes(s));
+  const cols = VARIANTS.map((v) => v.id);
+  const cell = (s, v) => {
+    const r = results.filter((x) => x.screen === s && x.variant === v);
+    if (!r.length) return '-';
+    const n = r.reduce((a, x) => a + x.problems.length, 0);
+    return n ? `FAIL ${n}` : 'ok';
+  };
+  const w0 = Math.max(8, ...screens.map((s) => s.length));
+  const line = (a, b) => a.padEnd(w0) + ' ' + b.map((c) => c.padEnd(13)).join('');
+  console.log('\n' + line('screen', cols));
+  for (const s of screens) console.log(line(s, cols.map((v) => cell(s, v))));
+  const lines = [];
+  for (const r of results) for (const m of r.problems) lines.push(`${r.variant} ${r.screen}: ${m}`);
+  for (const e of extra) lines.push(e);
+  // The same problem on several sizes is printed once with the sizes.
+  const grouped = new Map();
+  for (const l of lines) {
+    const [head, ...rest] = l.split(': ');
+    const [variant, screenName] = head.split(' ');
+    const key = `${screenName}: ${rest.join(': ')}`;
+    grouped.set(key, [...(grouped.get(key) || []), variant]);
+  }
+  if (grouped.size) console.log('');
+  [...grouped].slice(0, 60).forEach(([k, vs]) => console.log(`- ${k}${vs[0] ? `  [${[...new Set(vs)].join(', ')}]` : ''}`));
+  if (grouped.size > 60) console.log(`- ... ${grouped.size - 60} more`);
+  console.log(`\n${grouped.size ? 'FAILED' : 'passed'}: ${results.length} screens x sizes in ${((Date.now() - T0) / 1000).toFixed(1)} s, pictures in ${args.out}/`);
+  return grouped.size === 0;
+}
+
+async function main() {
+  const dist = path.resolve(args.dist);
+  if (!isFile(path.join(dist, 'index.html'))) { console.error(`no ${path.join(dist, 'index.html')}: build first (npx vite build)`); return 2; }
+  const { bin, looked } = findChrome();
+  if (!bin) { console.error('Chrome not found. Looked at:\n  ' + looked.join('\n  ') + '\nGive it with --chrome PATH or env PORTALCAST_CHROME.'); return 2; }
+  const out = path.resolve(args.out);
+  fs.mkdirSync(out, { recursive: true });
+  for (const f of fs.readdirSync(out)) if (f.endsWith('.png')) fs.rmSync(path.join(out, f));
+
+  chrome = await startChrome(bin, args.noSandbox);
+  if (chrome.fail && !args.noSandbox) { log(`Chrome did not start (${chrome.fail}); trying again with --no-sandbox`); cleanup(); chrome = await startChrome(bin, true); }
+  if (chrome.fail) { console.error(`Chrome did not start: ${chrome.fail}\nbinary: ${bin}`); cleanup(); return 2; }
+  const info = await (await fetch(`http://127.0.0.1:${chrome.port}/json/version`)).json();
+  log(`${info.Browser} (${bin})`);
+  const browser = new Cdp(info.webSocketDebuggerUrl);
+  await browser.ready;
+  const run = { browser, port: chrome.port, dist, out };
+
+  const wanted = (s) => !args.only || SCREEN_NAMES[s].some((n) => args.only.split(',').includes(n));
+  const jobs = [];
+  for (const v of VARIANTS) for (const s of Object.keys(SESSIONS)) if (wanted(s)) jobs.push({ v, s });
+  const limit = args.jobs || Math.max(6, os.availableParallelism() * 2);
+  const extra = [];
+  const pages = [];
+  let next = 0;
+  const worker = async () => {
+    while (next < jobs.length) {
+      const { v, s } = jobs[next++];
+      const p = new Page(run, v, s);
+      p.results = [];
+      pages.push(p);
+      try { await SESSIONS[s](p); } catch (e) { p.cur = s; p.problem(`session stopped: ${e.message}`); p.results.push({ screen: SCREEN_NAMES[s][0], ms: 0, problems: [`session stopped: ${e.message}`] }); }
+      for (const r of p.results) results.push({ ...r, variant: v.id, session: s });
+      // Problems outside any screen (e.g. while starting) are kept.
+      const named = new Set(p.results.map((r) => r.screen));
+      for (const x of p.problems) if (!named.has(x.screen)) extra.push(` ${x.screen}: ${x.msg}`.replace(/^ /, `${v.id} `));
+      await p.close();
+    }
+  };
+  const deadline = setTimeout(() => {
+    if (finished) return;
+    finished = true;
+    console.error(`\nout of time (${args.budget} s): ${next} of ${jobs.length} pages started`);
+    const ok = report([...extra, `time: not finished within ${args.budget} s`]);
+    cleanup();
+    process.exit(ok ? 1 : 1);
+  }, args.budget * 1000);
+  await Promise.all(Array.from({ length: Math.min(limit, jobs.length) }, worker));
+  clearTimeout(deadline);
+  finished = true;
+  browser.close();
+  const ok = report(extra);
+  cleanup();
+  return ok ? 0 : 1;
+}
+
+main().then((c) => process.exit(c), (e) => { console.error(e); cleanup(); process.exit(2); });

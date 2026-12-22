@@ -8,7 +8,9 @@ name = "portalcast-webui"
 [toolchains]
 node = "26.14.0-1"                # per host: node-26.14.0-1-<host triple> (-1: re-pinned with symlinks kept) (nodejs.org, SHASUMS256-checked)
 portalcast-webui-npm = "1"        # every tarball in package-lock.json (linux x64 glibc), as npm's cache
+"chrome-for-testing" = "158.0.8127.88"   # only the `screens` platform asks for it (Linux)
 
+# What is copied into the server's public/: types, the bundle, the tests. Vite makes the bundle whole every time.
 [platform.linux]
 needs = ["linux"]
 toolchains = ["node", "portalcast-webui-npm"]
@@ -33,6 +35,54 @@ npm_config_update_notifier = "false"
 npm_config_audit = "false"
 npm_config_fund = "false"
 VITE_API_HOST = "/"                                       # served by portalcast-server itself (same origin); .env.production is not in git
+
+# Day to day: types (tsc keeps what it knows in node_modules, so only changed files are checked again) and the
+# tests, few and small, so all of them run. No bundle: that is `linux`.
+[platform.check]
+needs = ["linux"]
+toolchains = ["node", "portalcast-webui-npm"]
+path = ["${toolchain.node}/bin"]
+build = "npx tsc -b"
+test.host = ["node --test tests/noCdn.test.mjs tests/sharedCases.test.mjs tests/progressWriter.test.mjs tests/preferenceChanger.test.mjs tests/tokenRefresh.test.mjs tests/languageNames.test.mjs tests/legacyCss.test.mjs"]
+outputs = []
+[platform.check.install]
+run = "npm ci --offline --ignore-scripts"
+keep = ["node_modules"]
+key = ["package-lock.json"]
+[platform.check.env]
+npm_config_cache = "${toolchain.portalcast-webui-npm}"   # tarballs found by integrity, offline
+npm_config_offline = "true"
+npm_config_registry = "http://127.0.0.1:9"               # any registry request fails at once
+npm_config_logs_max = "0"                                 # npm writes nothing into the cache
+npm_config_update_notifier = "false"
+npm_config_audit = "false"
+npm_config_fund = "false"
+
+# Before a release, not with every change: builds the bundle and looks at every main screen in headless
+# Chrome at five sizes (scripts/screens/check.mjs). Ask for it as a test job (`kiln submit --test`).
+# The pictures come back as outputs; on a failed job as fail_outputs.
+[platform.screens]
+needs = ["linux"]
+toolchains = ["node", "portalcast-webui-npm", "chrome-for-testing"]
+path = ["${toolchain.node}/bin"]
+build = ["npx tsc -b", "npx vite build"]
+test.host = ["node scripts/screens/check.mjs --dist dist --out screens"]
+outputs = ["screens/*.png"]
+fail_outputs = ["screens/*.png"]
+[platform.screens.install]
+run = "npm ci --offline --ignore-scripts"
+keep = ["node_modules"]
+key = ["package-lock.json"]
+[platform.screens.env]
+PORTALCAST_CHROME_DIR = "${toolchain.chrome-for-testing}"   # the script looks for chrome-linux64/chrome inside
+npm_config_cache = "${toolchain.portalcast-webui-npm}"
+npm_config_offline = "true"
+npm_config_registry = "http://127.0.0.1:9"
+npm_config_logs_max = "0"
+npm_config_update_notifier = "false"
+npm_config_audit = "false"
+npm_config_fund = "false"
+VITE_API_HOST = "/"
 
 # A new package-lock.json needs a new vault version (portalcast-webui-npm-2): ask rumble,
 # or run `kiln vault add-npm portalcast-webui-npm-<n> package-lock.json --os linux --cpu x64 --libc glibc`
