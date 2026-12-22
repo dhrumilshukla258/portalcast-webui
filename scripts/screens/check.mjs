@@ -545,7 +545,7 @@ async function flow(p, name, run) {
   const t0 = Date.now();
   const before = p.problems.length;
   try { await run(); } catch (e) {
-    const toasts = await p.ev(`[].slice.call(document.querySelectorAll('.Toastify__toast')).map(function(t){return t.innerText.replace(/\\s+/g,' ').slice(0,60);}).join(' / ')`).catch(() => '');
+    const toasts = await p.ev(`[].slice.call(document.querySelectorAll('.ui-toast')).map(function(t){return t.innerText.replace(/\\s+/g,' ').slice(0,60);}).join(' / ')`).catch(() => '');
     p.problem(`${e.message} | video: ${await videoState(p)} | toasts: ${toasts || 'none'} | last requests: ${p.reqLog.join(' ; ')}`);
   }
   try { await p.shot(name); } catch (e) { p.problem(`no picture: ${e.message}`); }
@@ -560,7 +560,7 @@ async function waitNode(cond, ms, what) {
 }
 /** An error toast on screen fails the flow, with its words. */
 async function noErrorToast(p) {
-  const shown = await p.ev(`(function(){var e=__t.find({sel:'.Toastify__toast--error'})[0];return e?e.innerText.replace(/\\s+/g,' ').slice(0,100):'';})()`);
+  const shown = await p.ev(`(function(){var e=__t.find({sel:'.ui-toast--error'})[0];return e?e.innerText.replace(/\\s+/g,' ').slice(0,100):'';})()`);
   if (shown) throw new Error(`an error is shown: "${shown}"`);
 }
 /** Live TV with its channels listed (phones: All Channels first), from wherever the page is. */
@@ -601,7 +601,7 @@ async function playsNewLink(p, S, token) {
   try {
     await waitNode(() => S.live.some((x) => x.ok && x.t === token), 10000, `the new link ${token} was asked for`);
   } catch (e) {
-    const shown = await p.ev(`(function(){var e=__t.find({sel:'.Toastify__toast'})[0];return e?e.innerText.replace(/\\s+/g,' ').slice(0,80):'';})()`);
+    const shown = await p.ev(`(function(){var e=__t.find({sel:'.ui-toast'})[0];return e?e.innerText.replace(/\\s+/g,' ').slice(0,80):'';})()`);
     throw new Error(`${e.message} (links asked: ${S.live.map((x) => `${x.t}${x.ok ? '' : ' refused'}`).join(', ') || 'none'}; shown: "${shown}")`);
   }
   await sleep(300); // an error would show now
@@ -683,7 +683,7 @@ const FLOW_SESSIONS = {
       await p.ev(`${VIDEO}.currentTime = 31`);
       await p.waitFor('the button for the next episode', `__t.has({sel:'button',text:'Next episode',has:true})`, 5000);
       await p.ev(`(function(){var v=${VIDEO};v.currentTime=v.duration-0.4;})()`);
-      await p.waitFor('the next episode starts', `__t.has({sel:'.Toastify__toast',text:'Salt Wind',has:true})`, 8000);
+      await p.waitFor('the next episode starts', `__t.has({sel:'.ui-toast',text:'Salt Wind',has:true})`, 8000);
       await afterReload(p);
       await p.waitFor('the Continue Watching row', `__t.has({sel:'h1,h2,h3,h4',text:'Continue Watching',has:true})`, 6000);
       const n = await p.ev(`(function(){
