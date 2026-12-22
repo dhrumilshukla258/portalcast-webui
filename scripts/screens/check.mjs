@@ -2,7 +2,7 @@
 // six sizes. Plain Node (built-in WebSocket and fetch), no package. See docs/skill-build-deploy.md.
 //
 //   node scripts/screens/check.mjs [--chrome PATH] [--dist dist] [--out screens] [--only a,b]
-//                                  [--sizes 390x844,tv-1920x1080] [--jobs N] [--no-sandbox] [--budget-s 55]
+//                                  [--sizes 390x844,tv-1920x1080] [--jobs N] [--no-sandbox] [--budget-s 150]
 //
 // Chrome: --chrome, else env PORTALCAST_CHROME / CHROME_PATH / CHROME_BIN / PORTALCAST_CHROME_DIR,
 // else any env variable with "chrome" in its name, else PATH. Exit 1 on any problem.
@@ -24,7 +24,7 @@ import { route, ORIGIN, FAKE_TOKEN, FAKE_TOKEN_2, USER, DEVICE_CODE, SIGNS, serv
 
 const T0 = Date.now();
 const args = (() => {
-  const a = { chrome: '', dist: 'dist', out: 'screens', only: '', sizes: '', jobs: 0, noSandbox: false, budget: 55 };
+  const a = { chrome: '', dist: 'dist', out: 'screens', only: '', sizes: '', jobs: 0, noSandbox: false, budget: 150 };
   const v = process.argv.slice(2);
   for (let i = 0; i < v.length; i++) {
     const k = v[i];
@@ -40,6 +40,9 @@ const args = (() => {
   }
   return a;
 })();
+// Waits follow the machine: a probe page at the start measures how slow it is (1 = as fast as a free one).
+let SCALE = 1;
+const scaled = (ms) => Math.round(ms * SCALE);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (m) => console.log(`[${((Date.now() - T0) / 1000).toFixed(1)}s] ${m}`);
 
@@ -375,6 +378,7 @@ class Page {
   }
   async go(hash) { await this.cdp.send('Page.navigate', { url: `${ORIGIN}/${hash}` }); }
   async waitFor(name, cond, ms = 5000) {
+    ms = scaled(ms);
     const ok = await this.ev(`__t.waitUntil(${JSON.stringify(cond)}, ${ms})`, true).catch(() => false);
     if (!ok) throw new Error(`not shown within ${ms / 1000}s: ${name}`);
   }
@@ -433,7 +437,7 @@ async function tvFocus(p) {
   for (const k of ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp']) {
     await p.key(k, KEYS[k]);
     const cond = `(function(){var f=__t.focused();return !!f&&f.key!==${JSON.stringify(first ? first.key : '')};})()`;
-    const moved = await p.ev(`__t.waitUntil(${JSON.stringify(cond)}, 700)`, true);
+    const moved = await p.ev(`__t.waitUntil(${JSON.stringify(cond)}, ${scaled(700)})`, true);
     last = await p.ev('__t.focused()');
     if (moved) break;
   }
@@ -453,7 +457,7 @@ const BACK = { sel: '[aria-label="Back"]' };
 async function toHome(p) {
   if (await p.has(BACK)) await p.ev(`__t.click(${JSON.stringify(BACK)})`);
   await p.click('tab "Home"', 'Home').catch(() => {});
-  const ok = await p.ev(`__t.waitUntil(${JSON.stringify(HOME_SIGN)}, 2500)`, true).catch(() => false);
+  const ok = await p.ev(`__t.waitUntil(${JSON.stringify(HOME_SIGN)}, ${scaled(2500)})`, true).catch(() => false);
   if (!ok) { // stuck somewhere: start the page again
     await p.cdp.send('Page.navigate', { url: `${ORIGIN}/#/` });
     await p.cdp.send('Page.reload');
@@ -523,6 +527,17 @@ const SESSIONS = {
 const VIDEO = `document.querySelector('video')`;
 const VIDEO_PLAYING = `(function(){var v=${VIDEO};return !!v&&!v.error&&v.readyState>=3&&v.currentTime>0.5;})()`;
 
+/** What the video element says, for a failure's words. */
+async function videoState(p) {
+  const st = await p.ev(`(function(){var v=${VIDEO};return v?JSON.stringify({ready:v.readyState,net:v.networkState,t:v.currentTime,paused:v.paused,err:v.error?v.error.code:0,src:String(v.currentSrc||'').replace(/^.*\\//,'').slice(0,40)}):'no video element';})()`).catch(() => 'unknown');
+  return st;
+}
+/** waitFor that adds the video's state and the media requests seen to the words of a failure. */
+async function waitVideo(p, S, name, cond, ms) {
+  try { await p.waitFor(name, cond, ms); } catch (e) {
+    throw new Error(`${e.message} | video: ${await videoState(p)} | media asked: ${S.proxy.map((x) => `${x.t}@${x.from}`).join(' ') || 'none'}`);
+  }
+}
 /** One flow: its result row and picture, like a screen's. Never throws. */
 async function flow(p, name, run) {
   p.cur = name;
@@ -534,6 +549,7 @@ async function flow(p, name, run) {
 }
 /** Waits (in this script) for something the invented server saw. */
 async function waitNode(cond, ms, what) {
+  ms = scaled(ms);
   const t0 = Date.now();
   while (Date.now() - t0 < ms) { if (cond()) return; await sleep(40); }
   throw new Error(`not seen within ${ms / 1000}s: ${what}`);
@@ -545,9 +561,13 @@ async function noErrorToast(p) {
 }
 /** Live TV with its channels listed (phones: All Channels first), from wherever the page is. */
 async function openChannels(p) {
+  const seen = `${LIVE_SIGN} || __t.has({text:'All Chann',has:true})`;
   await p.click('Live TV', 'Live TV');
-  await p.waitFor('Live TV view', `${LIVE_SIGN} || __t.has({text:'All Channels',has:true})`);
-  if (!(await p.ev(LIVE_SIGN))) await p.click('All Channels', { text: 'All Channels', has: true });
+  // A slow page may have missed the press: once more.
+  if (!(await p.ev(`__t.waitUntil(${JSON.stringify(seen)}, ${scaled(4000)})`, true))) await p.click('Live TV', 'Live TV');
+  await p.waitFor('Live TV view', seen);
+  // The first view names programmes (phones: categories); the channels' own names are under All Channels.
+  if (!(await p.ev(`__t.text(${JSON.stringify(SIGNS.channel)})`))) await p.click('All Channels', { text: 'All Chann', has: true });
   await p.waitFor('the channel list', `__t.text(${JSON.stringify(SIGNS.channel)})`);
 }
 async function toLive(p) {
@@ -562,7 +582,7 @@ async function pressChannel(p, name) {
 /** The page is a new one: waits until the marker set before is gone, then for Home. */
 async function afterReload(p) {
   await p.ev('window.__still = 1');
-  await p.cdp.send('Page.reload');
+  await p.ev('setTimeout(function(){location.reload();},0)');
   await p.waitFor('the page reloaded', 'window.__still !== 1', 8000);
   await p.waitFor('Home after the reload', HOME_SIGN, 8000);
 }
@@ -622,9 +642,9 @@ const FLOW_SESSIONS = {
       await p.waitFor('Home', HOME_SIGN, 6000);
       await p.clickCard(SIGNS.movie);
       await p.click('Play button', playLabel(p));
-      await p.waitFor('the film plays', VIDEO_PLAYING, 10000);
+      await waitVideo(p, S, 'the film plays', VIDEO_PLAYING, 10000);
       await waitNode(() => p.held.has('media'), 10000, 'the player asked for more of the film');
-      await p.waitFor('5 s played', `${VIDEO}.currentTime >= 4.5`, 8000);
+      await waitVideo(p, S, '5 s played', `${VIDEO}.currentTime >= 4.5`, 8000);
       const at = await p.ev(`${VIDEO}.currentTime`);
       const refuse = p.held.get('media'); p.held.delete('media');
       await refuse({ status: 403, type: 'text/plain', body: 'link refused' });
@@ -636,6 +656,7 @@ const FLOW_SESSIONS = {
   // An episode ends: the next one is offered (button in the last seconds), starts by itself, and Home's
   // Continue Watching holds one card of the show.
   'flow-next': async (p) => {
+    const S = serverOf(p.ctx);
     await p.open(true);
     await flow(p, 'next-episode', async () => {
       await toHome(p);
@@ -643,8 +664,8 @@ const FLOW_SESSIONS = {
       await p.clickCard(SIGNS.series);
       await p.waitFor('the episodes', `__t.text(${JSON.stringify(SIGNS.episode)})`, 6000);
       if (!(await p.ev(`__t.clickDeep(${JSON.stringify(SIGNS.episode)})`))) throw new Error('cannot press the first episode');
-      if (!(await p.ev(`__t.waitUntil(${JSON.stringify(`!!${VIDEO}`)}, 2500)`, true))) await p.click('Play', { sel: 'button', text: 'Play', has: true });
-      await p.waitFor('the episode plays', VIDEO_PLAYING, 10000);
+      if (!(await p.ev(`__t.waitUntil(${JSON.stringify(`!!${VIDEO}`)}, ${scaled(2500)})`, true))) await p.click('Play', { sel: 'button', text: 'Play', has: true });
+      await waitVideo(p, S, 'the episode plays', VIDEO_PLAYING, 10000);
       await p.ev(`${VIDEO}.currentTime = 31`);
       await p.waitFor('the button for the next episode', `__t.has({sel:'button',text:'Next episode',has:true})`, 5000);
       await p.ev(`(function(){var v=${VIDEO};v.currentTime=v.duration-0.4;})()`);
@@ -798,10 +819,25 @@ async function main() {
   await browser.ready;
   const run = { browser, port: chrome.port, dist, out };
 
+  // How slow is this machine? One page boots the app; its time sets the scale of every wait (1 to 6).
+  {
+    const probe = new Page(run, { id: 'probe', w: 1366, h: 768 }, 'probe');
+    const t0 = Date.now();
+    try {
+      await probe.open(false);
+      await probe.go('#/login');
+      await probe.ev(`__t.waitUntil(${JSON.stringify(`__t.has({sel:'input[type="email"]'})`)}, 20000)`, true);
+    } catch { /* the scale then stays what the time says */ }
+    await probe.close();
+    SCALE = Math.min(6, Math.max(1, (Date.now() - t0) / 1000));
+    log(`this machine: first page ${Date.now() - t0} ms, waits x${SCALE.toFixed(1)}`);
+  }
   const wanted = (s) => !args.only || SCREEN_NAMES[s].some((n) => args.only.split(',').includes(n));
   const jobs = [];
   for (const v of VARIANTS) for (const s of Object.keys(SESSIONS)) if (wanted(s) && (!isFlow(s) || FLOW_SIZES.includes(v.id))) jobs.push({ v, s });
-  const limit = args.jobs || Math.max(6, os.availableParallelism() * 2);
+  jobs.sort((a, b) => Number(isFlow(a.s)) - Number(isFlow(b.s))); // the flows run after the screens
+  // About one page per CPU of the worker (at most 12): more only make every page slower.
+  const limit = args.jobs || Math.min(12, Math.max(1, os.availableParallelism()));
   const extra = [];
   const pages = [];
   let next = 0;
@@ -823,6 +859,8 @@ async function main() {
     if (finished) return;
     finished = true;
     console.error(`\nout of time (${args.budget} s): ${next} of ${jobs.length} pages started`);
+    // A page that was not started is a failure and says so.
+    for (const { v, s } of jobs.slice(next)) for (const name of SCREEN_NAMES[s]) results.push({ screen: name, ms: 0, problems: ['not started: out of time'], variant: v.id, session: s });
     const ok = report([...extra, `time: not finished within ${args.budget} s`]);
     cleanup();
     process.exit(ok ? 1 : 1);
