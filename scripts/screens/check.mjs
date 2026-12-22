@@ -814,7 +814,7 @@ const FLOW_SESSIONS = {
       if (!p.v.tv && !p.v.mobile) await pictureSize(p, S); // the button is in a menu there
       // The film ends: back to its page, as in the TV app.
       await p.ev(`(function(){var v=${VIDEO};v.currentTime=v.duration-0.4;})()`);
-      await p.waitFor('the film\'s page after its end', `!${VIDEO} && __t.has(${JSON.stringify(p.v.tv ? { sel: 'button,[data-focusable]', text: SIGNS.listed, has: true } : BACK)})`, 6000);
+      await p.waitFor('the film\'s page after its end', `!${VIDEO} && __t.has(${JSON.stringify(p.v.tv ? { sel: 'h1,h2', text: SIGNS.listed } : BACK)})`, 6000);
     });
   },
   // Another provider profile is switched on: Home shows its titles, also when another tab heard of it first
