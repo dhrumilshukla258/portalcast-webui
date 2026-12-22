@@ -12,6 +12,7 @@ import { getEPG, getEPGWindow } from '@/api/endpoints/epg';
 import { clearUserProgress, getUserProgress } from '@/api/endpoints/user';
 import { progressViewer } from '@/api/progress';
 import { FAVORITES } from '@/copy';
+import { errorReason } from '@/utils/errorReason';
 import type { ProgressRecord } from '@/api/types/user';
 import type { MediaItem, ContextType, EPG_List, ChannelGroup } from '@/types';
 import type { PaginatedResponse } from '@/api/types/channels';
@@ -395,7 +396,7 @@ export function useMediaLibrary(isDetailOpen: boolean = false) {
           setTotalItemsCount(filteredChannels.length);
           setChannelGroups([
             { id: 'recent', title: 'Recent Channels' },
-            { id: 'fav', title: 'Favorites' },
+            { id: 'fav', title: FAVORITES.title },
             { id: 'all', title: 'All Channels' },
             ...groupsForCache,
           ]);
@@ -585,20 +586,19 @@ export function useMediaLibrary(isDetailOpen: boolean = false) {
 
       const mine = (favoriteTurn.current += 1);
       setFavorites((ids) => turned(ids, !wasFavorite));
-      void changePreferences((now) => ({ favorites: turned(now.favorites || [], !wasFavorite) })).then((saved) => {
+      let reason: string | undefined;
+      void changePreferences(
+        (now) => ({ favorites: turned(now.favorites || [], !wasFavorite) }),
+        (error) => { reason = errorReason(error); }
+      ).then((saved) => {
         if (saved) {
           // Not under a later click.
           if (favoriteTurn.current === mine) setFavorites(saved.favorites || []);
           return;
         }
         setFavorites((ids) => turned(ids, wasFavorite));
-        toast.error(FAVORITES.notSaved);
+        toast.error(FAVORITES.notSaved(reason));
       });
-      if (wasFavorite) {
-        toast.info(`Removed ${item.name || 'Channel'} from favorites`);
-      } else {
-        toast.success(`Added ${item.name || 'Channel'} to favorites`);
-      }
     },
     [favorites, changePreferences]
   );

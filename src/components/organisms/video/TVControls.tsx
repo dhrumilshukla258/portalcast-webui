@@ -26,6 +26,7 @@ import { URL_PATHS } from '@/api/config';
 import { SettingsMenu } from '@/components/molecules/SettingsMenu';
 import { VolumeControl } from '@/components/molecules/VolumeControl';
 import { useVideoContext } from '@/context/video';
+import { FAVORITES } from '@/copy';
 
 const formatTimestamp = (timestamp: number): string => {
   if (isNaN(timestamp)) return '...';
@@ -247,8 +248,8 @@ export const TVControls = React.memo(() => {
             <button
               data-focusable="true"
               onClick={() => onToggleFavorite(activeChannel)}
-              data-tip={isFavorite ? 'Remove from favourites' : 'Add to favourites'}
-              aria-label={isFavorite ? 'Remove from favourites' : 'Add to favourites'}
+              data-tip={isFavorite ? FAVORITES.remove : FAVORITES.add}
+              aria-label={isFavorite ? FAVORITES.remove : FAVORITES.add}
               className="text-fg hover:text-yellow-400"
             >
               {isFavorite ? (

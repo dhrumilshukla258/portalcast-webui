@@ -423,7 +423,7 @@ const DiscoverView: React.FC<DiscoverViewProps> = ({
         </div>
       )}
       {!loadingFiltered && filteredItems.length === 0 && (
-        <p className="mt-10 text-center text-fg-muted">No titles match these filters.</p>
+        <p className="mt-10 text-center text-fg-muted">{DISCOVER.noMatch}</p>
       )}
       {/* Loading indicator only for a "load more" fetch (items already on
           screen) — the next page loads automatically on scroll (see the

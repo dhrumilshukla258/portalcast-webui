@@ -12,14 +12,18 @@ export function createPreferenceChanger<P extends object>(server: {
   return {
     /** Signed out: what is still waiting was the last viewer's. */
     forget: (): void => { session += 1; },
-    /** The account's preferences after it; null when nothing was saved. */
-    change: (make: (now: P) => Partial<P>): Promise<P | null> => {
+    /** The account's preferences after it; null when nothing was saved (`failed` hears why). */
+    change: (make: (now: P) => Partial<P>, failed?: (error: unknown) => void): Promise<P | null> => {
       const mine = session;
+      const none = (error: unknown) => {
+        failed?.(error);
+        return null;
+      };
       const run = queue.then(async () => {
         if (mine !== session) return null;
-        const now = await server.read().catch(() => null);
+        const now = await server.read().catch(none);
         if (!now || mine !== session) return null;
-        return server.save(make(now)).catch(() => null);
+        return server.save(make(now)).catch(none);
       });
       queue = run.catch(() => {});
       return run;

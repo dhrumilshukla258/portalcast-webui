@@ -164,7 +164,7 @@ export default function Home() {
             </div>
             <h3 className="font-bold text-lg">Cloud Synchronization</h3>
             <p className="text-fg-muted text-sm leading-relaxed">
-              Your favorites list, channel recents, and watch progress are synced on the fly to your personal user account.
+              Your favourites list, channel recents, and watch progress are synced on the fly to your personal user account.
             </p>
           </div>
 

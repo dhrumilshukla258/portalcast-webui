@@ -38,9 +38,10 @@ interface AuthContextType {
   updatePreferences: (
     newPrefs: Partial<User['preferences']>
   ) => Promise<User['preferences']>;
-  /** For lists and maps, made from the account's own (utils/preferenceChanger.ts); null: not saved. */
+  /** For lists and maps, made from the account's own (utils/preferenceChanger.ts); null: not saved, `failed` hears why. */
   changePreferences: (
-    make: (now: User['preferences']) => Partial<User['preferences']>
+    make: (now: User['preferences']) => Partial<User['preferences']>,
+    failed?: (error: unknown) => void
   ) => Promise<User['preferences'] | null>;
   syncProgress: (
     mediaId: string,
@@ -102,7 +103,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     })
   );
   const changePreferences = useCallback<AuthContextType['changePreferences']>(
-    (make) => (token ? preferenceChanger.change(make) : Promise.resolve(null)),
+    (make, failed) => (token ? preferenceChanger.change(make, failed) : Promise.resolve(null)),
     [token, preferenceChanger]
   );
 

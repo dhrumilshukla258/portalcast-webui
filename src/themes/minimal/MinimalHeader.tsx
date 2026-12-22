@@ -21,6 +21,7 @@ import type { HeaderProps } from '@/components/organisms/layout/Header';
 import { themeLabel, useTheme } from '@/themes/theme';
 import ThemePicker from '@/themes/ThemePicker';
 import { setHeaderSlot } from '@/themes/headerSlot';
+import { SIGN_IN } from '@/copy';
 
 type Tab = 'home' | 'movies' | 'shows' | 'cast' | 'tv' | 'sports' | 'mylist' | 'search';
 
@@ -231,7 +232,7 @@ const MinimalHeader: React.FC<HeaderProps> = React.memo((p) => {
             </button>
             <div className="my-1 h-px bg-white/10" />
             <button onClick={menuAction(logout)} className={`${menuItem} text-red-400`} data-focusable="true" tabIndex={-1}>
-              <LogOut className="h-4 w-4" /> Log Out
+              <LogOut className="h-4 w-4" /> {SIGN_IN.signOut}
             </button>
           </div>
       )}

@@ -33,6 +33,7 @@ import { useTVRemoteNavigation } from '@/components/organisms/video/hooks/useTVR
 import { useTouchGestures } from '@/components/organisms/video/hooks/useTouchGestures';
 
 import { playbackPositionStorage } from '@/utils/playbackPosition';
+import { EPISODES } from '@/copy';
 
 const VideoPlayerContent: React.FC = () => {
   const {
@@ -440,7 +441,7 @@ const VideoPlayerContent: React.FC = () => {
                 }}
                 className="ui-player-float flex items-center gap-2 px-5 py-3 rounded-lg border border-line bg-black/80 text-fg font-semibold shadow-lg backdrop-blur-md hover:bg-interaction transition-all duration-200 outline-hidden focus:ring-2 focus:ring-focus focus:[background:var(--ui-selected-bg)] focus:border-focus"
               >
-                <span>Next Episode</span>
+                <span>{EPISODES.next}</span>
                 <svg className="w-5 h-5 fill-current" viewBox="0 0 24 24">
                   <path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z" stroke="currentColor" strokeWidth="1" />
                 </svg>

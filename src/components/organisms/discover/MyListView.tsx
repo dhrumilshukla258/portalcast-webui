@@ -9,6 +9,8 @@ import { contentIdOf } from '@/utils/contentId';
 import { markHidden } from '@/utils/hiddenTitles';
 import { URL_PATHS } from '@/api/config';
 import type { MediaItem } from '@/types';
+import { FAVORITES } from '@/copy';
+import { isTvApp } from '@/utils/helpers';
 
 type Section = 'list' | 'watched' | 'hidden' | 'channels';
 const SECTIONS: { id: Section; label: string }[] = [
@@ -78,7 +80,7 @@ const MyListView: React.FC<MyListViewProps> = ({ onClick, loadingItemId, active,
     list: 'Nothing here yet. Choose "Add to My List" on a movie or series (or hold its poster) to keep it here.',
     watched: 'Titles you finish, or mark as watched from a poster\'s menu, show here.',
     hidden: 'Titles you mark Not interested from a poster\'s menu show here, so you can bring them back.',
-    channels: 'Star channels in Live TV to keep them here.',
+    channels: isTvApp() ? FAVORITES.emptyTv : FAVORITES.empty,
   };
 
   return (
@@ -146,7 +148,7 @@ const ChannelItem: React.FC<{ channel: MediaItem; onPlay: (c: MediaItem) => void
         </span>
         <span className="min-w-0 flex-1 truncate font-bold text-fg">{channel.name}</span>
       </button>
-      <button data-focusable="true" onClick={onUnstar} aria-label="Remove from favourites" title="Remove from favourites" className="flex h-9 w-9 items-center justify-center rounded-full text-amber-400 hover:bg-interaction">
+      <button data-focusable="true" onClick={onUnstar} aria-label={FAVORITES.remove} title={FAVORITES.remove} className="flex h-9 w-9 items-center justify-center rounded-full text-amber-400 hover:bg-interaction">
         <Star className="h-5 w-5 fill-current" />
       </button>
     </div>

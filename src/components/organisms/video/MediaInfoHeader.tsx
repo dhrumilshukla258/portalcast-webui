@@ -13,6 +13,7 @@ import MergeTitleDialog from '@/components/organisms/admin/MergeTitleDialog';
 import type { MediaItem } from '@/types';
 import { URL_PATHS } from '@/api/config';
 import { MoreLikeThis, MyListButton, VersionsButton } from '@/components/molecules/TitleExtras';
+import { CAST } from '@/copy';
 
 interface MediaInfoHeaderProps {
   item: MediaItem;
@@ -342,7 +343,7 @@ export const MediaInfoHeader: React.FC<MediaInfoHeaderProps> = ({
 
           {people.length > 0 ? (
             <div className="space-y-2">
-              <h3 className="ui-label">Cast &amp; crew</h3>
+              <h3 className="ui-label">{CAST.crew}</h3>
               <div className="flex gap-2 overflow-x-auto px-1 pb-2 pt-1 custom-scrollbar">
                 {people.map(({ person: c, line }, i) => {
                   const body = (
@@ -380,7 +381,7 @@ export const MediaInfoHeader: React.FC<MediaInfoHeaderProps> = ({
             </div>
           ) : item.actors && (
             <div className="space-y-2">
-              <h3 className="ui-label">Cast</h3>
+              <h3 className="ui-label">{CAST.title}</h3>
               <div className="flex flex-wrap gap-2">
                 {item.actors
                   .split(',')

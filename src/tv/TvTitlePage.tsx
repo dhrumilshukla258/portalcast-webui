@@ -12,6 +12,7 @@ import { episodeAirDate, episodeNumber, episodeRuntime, episodeTitle } from '@/u
 import { isContentId, ratingLabel } from '@/utils/titleFormat';
 import type { MediaItem } from '@/types';
 import type { ProgressRecord } from '@/api/types/user';
+import { CAST } from '@/copy';
 
 // The TV apps' title pages, as the Android TV app's (docs/design-system.md, Detail page): the
 // backdrop over the whole screen faded in from the left and the bottom, the title's details in a
@@ -170,7 +171,7 @@ const CastRow: React.FC<{ details: TitleDetails | null }> = ({ details }) => {
   if (!people.length) return null;
   return (
     <section className="mb-6 text-left" data-tv-section="">
-      <h2 className="mb-3 text-[20px] font-semibold text-slate-100">Cast & crew</h2>
+      <h2 className="mb-3 text-[20px] font-semibold text-slate-100">{CAST.crew}</h2>
       <div className="hide-scrollbar flex gap-5 overflow-x-auto" data-tv-group="row">
         {people.map(({ person, line }, i) => {
           const photo = urlOf(person.photo);
@@ -354,7 +355,7 @@ export const TvSeriesDetail: React.FC<{
             <TvButton primary defaultFocus={!resume} onClick={() => { if (playTarget) onPlayEpisode(playTarget); }}>
               <Play className="h-5 w-5 fill-current" /> {playLabel}
             </TvButton>
-            <TvButton onClick={() => setPane(pane === 'cast' ? 'episodes' : 'cast')}><Users className="h-5 w-5" /> {pane === 'cast' ? 'Episodes' : 'Cast & crew'}</TvButton>
+            <TvButton onClick={() => setPane(pane === 'cast' ? 'episodes' : 'cast')}><Users className="h-5 w-5" /> {pane === 'cast' ? 'Episodes' : CAST.crew}</TvButton>
             <MyListToggle contentId={contentId} />
             <TvButton onClick={() => setPane(pane === 'similar' ? 'episodes' : 'similar')}><Layers className="h-5 w-5" /> {pane === 'similar' ? 'Episodes' : 'More Like This'}</TvButton>
             {trailerKey && <TvButton onClick={() => setTrailer(true)}><Film className="h-5 w-5" /> Trailer</TvButton>}

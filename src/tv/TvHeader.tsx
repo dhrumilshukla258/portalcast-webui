@@ -6,6 +6,7 @@ import { THEMES, themeLabel, useTheme } from '@/themes/theme';
 import { useChooseTheme } from '@/themes/accountTheme';
 import OpenSubtitlesModal from '@/components/molecules/OpenSubtitlesModal';
 import type { HeaderProps } from '@/components/organisms/layout/Header';
+import { SIGN_IN } from '@/copy';
 
 /**
  * The TV apps' header (docs/design-system.md, Navigation): the logo, then the five tabs as text
@@ -125,7 +126,7 @@ const TvSettingsPanel: React.FC<{ onClose: () => void; onSubtitles: () => void; 
           </button>
         )}
         <button type="button" className={`${item} mt-auto text-red-400`} onClick={() => { onClose(); logout(); }} data-focusable="true" tabIndex={-1}>
-          <LogOut className="h-5 w-5" /> Sign out
+          <LogOut className="h-5 w-5" /> {SIGN_IN.signOut}
         </button>
       </div>
     </div>

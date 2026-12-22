@@ -51,7 +51,9 @@ test('what another device added stays, also after a save that failed', async () 
   await server.changer.change(add('2'));
   server.stored = { favorites: ['1', '2', 'phone'] };
   server.saves = false;
-  assert.equal(await server.changer.change(add('3')), null);
+  let why;
+  assert.equal(await server.changer.change(add('3'), (error) => { why = error.message; }), null);
+  assert.equal(why, 'no answer');
   server.saves = true;
   await server.changer.change(add('4'));
   assert.deepEqual(server.stored.favorites, ['1', '2', 'phone', '4']);

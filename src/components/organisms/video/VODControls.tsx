@@ -31,6 +31,7 @@ import { useVideoContext } from '@/context/video';
 import { VolumeControl } from '@/components/molecules/VolumeControl';
 import { SettingsMenu } from '../../molecules/SettingsMenu';
 import { formatTime } from '@/utils/helpers';
+import { EPISODES } from '@/copy';
 
 /**
  * A small round icon button, named above it on hover or keyboard/remote focus: the TV app's
@@ -158,7 +159,7 @@ export const VODControls = React.memo(() => {
               <RotateCw className={ICON} />
             </IconButton>
             {hasEpisodes && (
-              <IconButton label="Next episode" className="step-control" onClick={playNextEpisode}>
+              <IconButton label={EPISODES.next} className="step-control" onClick={playNextEpisode}>
                 <SkipForward className={ICON} />
               </IconButton>
             )}

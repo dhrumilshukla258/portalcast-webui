@@ -7,6 +7,8 @@ import { CirclePlay } from 'lucide-react';
 import { rowGuides, titleCase } from '@/utils/channelRow';
 import { useResizableWidth } from '@/hooks/useResizableWidth';
 import { useChannelListNav } from '@/hooks/useChannelListNav';
+import { FAVORITES } from '@/copy';
+import { isTvApp } from '@/utils/helpers';
 
 export interface TvChannelListRef {
   handleKeyDown: (e: KeyboardEvent) => void;
@@ -366,7 +368,7 @@ const TvChannelList = forwardRef<TvChannelListRef, TvChannelListProps>(
                     d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
                   />
                 </svg>
-                <p className="text-lg font-medium">No channels found</p>
+                <p className="text-lg font-medium">{selectedGroup?.id === 'fav' ? (isTvApp() ? FAVORITES.emptyTv : FAVORITES.empty) : 'No channels found'}</p>
               </div>
             ) : (
               filteredChannels.map((item, index) => (

@@ -3,6 +3,7 @@ import React from 'react';
 import { Heart } from 'lucide-react';
 import { URL_PATHS } from '@/api/config';
 import type { ChannelGroup, EPG_List, MediaItem } from '@/types';
+import { FAVORITES } from '@/copy';
 
 // The TV apps' Live TV, as the Android TV app's (ui/live/LiveScreen.kt): groups down the left
 // (Recent, Favourites, All, then the provider's), the group's channels in the middle (number,
@@ -47,8 +48,8 @@ const TvLiveScreen: React.FC<Props> = ({ channels, groups, epg, favorites, recen
   React.useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(t); }, []);
 
   const allGroups = React.useMemo(() => [
-    { id: RECENT, title: 'Recent' }, { id: FAVS, title: 'Favourites' }, { id: ALL, title: 'All' },
-    // Not the provider's "all" group, nor the browser list's own Recent / Favorites / All (useMediaLibrary).
+    { id: RECENT, title: 'Recent' }, { id: FAVS, title: FAVORITES.title }, { id: ALL, title: 'All' },
+    // Not the provider's "all" group, nor the browser list's own Recent / Favourites / All (useMediaLibrary).
     ...groups.filter((g) => !['*', '0', 'all', 'recent', 'fav'].includes(String(g.id)) && !/^all$/i.test(String(g.title).trim())),
   ], [groups]);
   const [groupId, setGroupId] = React.useState<string>(() => (recentChannels.length ? RECENT : ALL));
@@ -98,7 +99,7 @@ const TvLiveScreen: React.FC<Props> = ({ channels, groups, epg, favorites, recen
         </div>
         {visible.length === 0 ? (
           <p className="px-4 pt-6 text-left text-[15px] text-slate-400">
-            {groupId === FAVS ? 'No favourites yet. Hold OK on a channel to add it.' : groupId === RECENT ? 'Channels you watch will show up here.' : 'No channels in this group.'}
+            {groupId === FAVS ? FAVORITES.emptyTv : groupId === RECENT ? 'Channels you watch will show up here.' : 'No channels in this group.'}
           </p>
         ) : (
           <div key={groupId} className="hide-scrollbar relative min-h-0 flex-1 overflow-y-auto px-2 pb-8">

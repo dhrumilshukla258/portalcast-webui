@@ -6,7 +6,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { useSocket } from '@/context/useSocket';
 import OpenSubtitlesModal from '@/components/molecules/OpenSubtitlesModal';
-import { CAST } from '@/copy';
+import { CAST, SIGN_IN } from '@/copy';
 
 export interface HeaderProps {
   currentTitle: string;
@@ -368,7 +368,7 @@ export const Header: React.FC<HeaderProps> = React.memo(
                       tabIndex={-1}
                     >
                       <LogOut className="h-4 w-4" />
-                      <span>Log Out</span>
+                      <span>{SIGN_IN.signOut}</span>
                     </button>
                   </div>
                 </div>

@@ -6,6 +6,8 @@
 /** The people in titles (actors, directors, writers): the row, its page, search. */
 export const CAST = {
   title: 'Cast',
+  /** On a title's page: writers and directors too. */
+  crew: 'Cast & crew',
   movie: 'Movie cast',
   series: 'Show cast',
   search: 'Search cast',
@@ -35,13 +37,27 @@ export const DISCOVER = {
   whatsNew: "What's new",
   becauseYouWatched: (title: string) => `Because you watched ${title}`,
   clearFilters: 'Clear filters',
+  noMatch: 'Nothing matches these filters.',
   availableVersions: (count: number) => `Available in ${count} versions. Pick one:`,
   couldntOpen: (title: string) => `Couldn't open "${title}"`,
 } as const;
 
 /** Favourite channels. */
 export const FAVORITES = {
-  notSaved: "Couldn't update favourites",
+  title: 'Favourites',
+  add: 'Add to favourites',
+  remove: 'Remove from favourites',
+  /** What one presses: with a remote, else in the player. */
+  empty: 'No favourites yet. Play a channel and press the heart to add it.',
+  emptyTv: 'No favourites yet. Hold OK on a channel to add it.',
+  notSaved: (reason?: string) => (reason ? `Couldn't update favourites: ${reason}` : "Couldn't update favourites"),
+} as const;
+
+/** The player's episode buttons and messages. */
+export const EPISODES = {
+  next: 'Next episode',
+  playingNext: (name: string) => `Playing next episode: ${name}`,
+  playingPrevious: (name: string) => `Playing previous episode: ${name}`,
 } as const;
 
 /** Continue Watching: opening a show whose next episode was not known yet. */
@@ -61,4 +77,5 @@ export const SIGN_IN = {
   waitingForApproval: 'Waiting for approval…',
   codeExpired: 'This code has expired.',
   generateNewCode: 'Generate new code',
+  signOut: 'Sign out',
 } as const;

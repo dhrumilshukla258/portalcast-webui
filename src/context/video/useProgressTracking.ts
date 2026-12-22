@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { toast } from 'react-toastify';
 import { progressWriter } from '@/api/progress';
 import { useEpisodeLookup, resolveAdjacentEpisode } from '@/context/video/useEpisodeLookup';
+import { EPISODES } from '@/copy';
 
 interface UseProgressTrackingArgs {
   playerRef: RefObject<any>;
@@ -202,7 +203,7 @@ export function useProgressTracking({
     if (episodes && episodes.length > 0 && item && onEpisodeSelect) {
       const { episode: nextEp, stepIndex } = resolveAdjacentEpisode(episodeLookup, episodes, 1);
       if (nextEp) {
-        toast.info(`Playing Next Episode: ${nextEp.name || nextEp.title}`);
+        toast.info(EPISODES.playingNext(nextEp.name || nextEp.title || ''));
         onEpisodeSelect(nextEp);
       } else if (stepIndex === episodes.length && onLoadMoreEpisodes) {
         toast.info('Loading next episodes...');
@@ -222,7 +223,7 @@ export function useProgressTracking({
         // Only the end counts as watched; skipping on earlier keeps the place in this one.
         if (showNextEpisodeButton) completePlayback();
         else saveProgress();
-        toast.info(`Playing Next Episode: ${nextEp.name || nextEp.title}`);
+        toast.info(EPISODES.playingNext(nextEp.name || nextEp.title || ''));
         onEpisodeSelect(nextEp);
       } else if (stepIndex === episodes.length && onLoadMoreEpisodes) {
         toast.info('Loading next episodes...');
@@ -240,7 +241,7 @@ export function useProgressTracking({
       const { episode: prevEp } = resolveAdjacentEpisode(episodeLookup, episodes, -1);
       if (prevEp) {
         saveProgress();
-        toast.info(`Playing Previous Episode: ${prevEp.name || prevEp.title}`);
+        toast.info(EPISODES.playingPrevious(prevEp.name || prevEp.title || ''));
         onEpisodeSelect(prevEp);
       }
     }
@@ -277,7 +278,7 @@ export function useProgressTracking({
       const nextEp = episodes[pendingNextIndex];
       setPendingNextIndex(null);
       if (nextEp && onEpisodeSelect) {
-        toast.info(`Playing Next Episode: ${nextEp.name || nextEp.title}`);
+        toast.info(EPISODES.playingNext(nextEp.name || nextEp.title || ''));
         onEpisodeSelect(nextEp);
       }
     }
