@@ -11,6 +11,7 @@ import { ChevronRightIcon, CheckIcon, ChevronLeftIcon, X, ExternalLink } from 'l
 import { FaChromecast } from 'react-icons/fa';
 import { toast } from 'react-toastify';
 import { absoluteStreamUrl, externalChoices, playlistFile, playlistName, type ExternalChoice } from '@/utils/externalPlayer';
+import { noteTrack } from '@/utils/trackChoice';
 import { subtitleDownloads, subtitleFailureText } from '@/utils/subtitleDownload';
 import { getDiscoverVariants, type DiscoverVariant } from '@/api/endpoints/discover';
 import { useOpenTitle } from '@/context/PersonPageContext';
@@ -150,6 +151,7 @@ export const SettingsMenu = React.memo(() => {
     if (!pendingLabel) return;
     const opt = captionOptions.find((o) => o.label === pendingLabel);
     if (opt) {
+      noteTrack('captions', opt.track);
       opt.select();
       setPendingLabel(null);
     }
@@ -425,12 +427,13 @@ export const SettingsMenu = React.memo(() => {
             <ChevronLeftIcon className="mr-1 h-4 w-4" />
             <span>Back</span>
           </button>
-          {audioOptions.map(({ label, value, select }) => (
+          {audioOptions.map(({ label, value, track, select }) => (
             <button
               key={value}
               data-focusable="true"
               data-control="settings-item"
               onClick={() => {
+                noteTrack('audio', track);
                 select();
                 setIsSettingsMenuOpen(false);
                 setFocusedIndex(0);
@@ -459,12 +462,13 @@ export const SettingsMenu = React.memo(() => {
             <ChevronLeftIcon className="mr-1 h-4 w-4" />
             <span>Back</span>
           </button>
-          {captionOptions.map(({ label, value, select }) => (
+          {captionOptions.map(({ label, value, track, select }) => (
             <button
               key={value}
               data-focusable="true"
               data-control="settings-item"
               onClick={() => {
+                noteTrack('captions', track);
                 select();
                 setIsSettingsMenuOpen(false);
                 setFocusedIndex(0);

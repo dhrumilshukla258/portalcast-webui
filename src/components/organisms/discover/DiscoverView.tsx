@@ -14,6 +14,7 @@ import { getDiscoverBrowse, type HomeRow } from '@/api/endpoints/discover';
 import { onSharedDiscoverFiltersPicked, setSharedDiscoverFilters, sharedDiscoverFiltersFor } from '@/utils/sharedDiscoverFilters';
 import { useDiscover } from '@/hooks/useDiscover';
 import { useAnswersUpdated } from '@/hooks/useAnswersUpdated';
+import { useAgedAnswer } from '@/hooks/useAgedAnswer';
 import type { MediaItem } from '@/types';
 import { isTvApp } from '@/utils/helpers';
 import { DISCOVER } from '@/copy';
@@ -167,14 +168,15 @@ const DiscoverView: React.FC<DiscoverViewProps> = ({
   // A stored answer was shown and the server's differs: the same rows again, in place (the fresh
   // answers are in memory by now, so no request and no skeleton).
   const discoverUpdated = useAnswersUpdated('/v2/discover');
+  const discoverAged = useAgedAnswer('/v2/discover/facets');
   useEffect(() => {
-    if (!discoverUpdated) return;
+    if (!discoverUpdated && !discoverAged) return;
     fetchFacets(activeType);
     fetchWhatsNew(activeType);
     const genres = Object.keys(genreRows);
     if (genres.length) fetchGenreRows(genres, activeType);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [discoverUpdated]);
+  }, [discoverUpdated, discoverAged]);
 
   useEffect(() => {
     onActiveTypeChange?.(activeType);

@@ -206,6 +206,7 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
     rawStreamUrl,
     episodes,
     onEpisodeSelect,
+    onBack,
     streamUrl,
     resetRecoveryState,
     positionChosen: initialPlaybackState?.currentTime !== undefined,

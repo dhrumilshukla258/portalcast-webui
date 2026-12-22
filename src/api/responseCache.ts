@@ -48,6 +48,10 @@ function storedKeyOf(key: string): string | null {
   }
 }
 
+/** When the server itself last answered each path. */
+const answered = new Map<string, number>();
+export const answeredAt = (path: string): number => answered.get(path) ?? 0;
+
 function remember(key: string, data: unknown): void {
   store.delete(key);
   store.set(key, { at: Date.now(), data: structuredClone(data) });
@@ -96,13 +100,15 @@ function revalidate(path: string, config: RequestConfig | undefined, key: string
   api.get(path, rest)
     .then(({ data }) => {
       if (data === undefined || data === null || mine !== life) return;
+      answered.set(path, Date.now());
       remember(key, data);
       const json = JSON.stringify(data);
       if (json === storedJson) return;
       void writeAnswer(storedKey, json);
       window.dispatchEvent(new CustomEvent(ANSWERS_UPDATED, { detail: { path } }));
     })
-    .catch(() => { /* offline or failed: the stored copy stays */ })
+    // Offline or failed: the stored copy stays, and the next use asks again.
+    .catch(() => { if (mine === life) store.delete(key); })
     .finally(() => { if (mine === life) revalidating.delete(key); });
 }
 
@@ -129,6 +135,7 @@ export async function cachedGet<T>(path: string, config?: RequestConfig): Promis
   }
   const data = (await api.get<T>(path, config)).data;
   if (data !== undefined && data !== null && mine === life) {
+    answered.set(path, Date.now());
     remember(key, data);
     if (storedKey) void writeAnswer(storedKey, JSON.stringify(data));
   }

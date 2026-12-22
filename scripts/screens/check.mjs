@@ -617,6 +617,18 @@ async function playsNewLink(p, S, token) {
   if (!(await p.ev('window.__still === 1'))) throw new Error('the page was reloaded');
 }
 
+/** The picture's size is changed twice, quickly: two saves. */
+async function pictureSize(p, S) {
+  S.saveDelay = 200;
+  const size = { sel: 'button', text: 'Picture: ', has: true, all: true };
+  await p.click('picture size', size);
+  await sleep(60);
+  await p.click('picture size', size);
+  await sleep(1600);
+  const saves = S.saved.filter((x) => x.videoFitMode).length;
+  if (saves !== 2) throw new Error(`the picture's size was saved ${saves} times for 2 presses`);
+}
+
 const FLOW_SESSIONS = {
   // The page is open on Live TV, the server restarts (its old links answer 401), a channel is pressed:
   // it plays the new link, no reload, no error. With the code of 7257726 the old link played and the
@@ -695,6 +707,15 @@ const FLOW_SESSIONS = {
       await p.ev(`(function(){var v=${VIDEO};v.currentTime=v.duration-0.4;})()`);
       await p.waitFor('the next episode starts', `__t.has({sel:'.ui-toast',text:'Salt Wind',has:true})`, 8000);
       await afterReload(p);
+      if (p.v.tv) {
+        // Its card is pressed and there is no link: Home stays as it is, without a page more to go Back through.
+        p.ctx.expectedError = /Request failed: 503/;
+        await p.waitFor('the card of the next episode', `!!__t.card('Salt Wind')`, 6000);
+        S.linkDown = 1;
+        await p.ev(`__t.clickCard('Salt Wind')`);
+        await p.waitFor('word of the failed link', `__t.has({sel:'.ui-toast--error'})`, 5000);
+        if (await p.ev('(history.state || {}).depth > 0')) throw new Error('a page was opened though nothing plays');
+      }
       // The one title being watched: Home's big picture, and the row under it starts with the second one. On a TV
       // the picture is of the title the remote is on, so there it is the row's only card.
       const row = `__t.find({sel:'h1,h2,h3,h4',text:'Continue Watching',has:true}).length`;
@@ -710,7 +731,13 @@ const FLOW_SESSIONS = {
   'flow-guide': async (p) => {
     await p.open(true);
     await flow(p, 'live-guide', async () => {
+      // It fails at first (the network is not back yet): looking at the page again asks again.
+      const S = serverOf(p.ctx);
+      S.guideDown = true;
       await toLive(p);
+      await sleep(300);
+      S.guideDown = false;
+      await p.ev(`document.dispatchEvent(new Event('visibilitychange'))`);
       await p.waitFor('the guide of the first channel', `__t.text('Evening Bulletin 1')`, 6000);
     });
   },
@@ -766,15 +793,20 @@ const FLOW_SESSIONS = {
       if (await p.ev(`!!${VIDEO}`)) throw new Error('the film left before it opened plays by itself');
       await p.click('Play button', playLabel(p));
       await waitVideo(p, S, 'the second film plays', VIDEO_PLAYING, 10000);
-      if (p.v.tv || p.v.mobile) return; // the button is in a menu there
-      S.saveDelay = 200;
-      const size = { sel: 'button', text: 'Picture: ', has: true, all: true };
-      await p.click('picture size', size);
-      await sleep(60);
-      await p.click('picture size', size);
-      await sleep(1600);
-      const saves = S.saved.filter((x) => x.videoFitMode).length;
-      if (saves !== 2) throw new Error(`the picture's size was saved ${saves} times for 2 presses`);
+      if (p.v.mobile) {
+        // Turned on its side and back: the same player goes on.
+        await p.ev(`${VIDEO}.__mine = 1`);
+        for (const [width, height] of [[p.v.h, p.v.w], [p.v.w, p.v.h]]) {
+          await p.cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: true });
+          await sleep(200);
+          if (!(await p.ev(`${VIDEO} && ${VIDEO}.__mine === 1 && !${VIDEO}.paused`))) throw new Error(`the film stopped or began again at ${width}x${height}`);
+          for (const bad of await p.ev('__t.audit([])')) p.problem(`turned to ${width}x${height}: ${bad}`);
+        }
+      }
+      if (!p.v.tv && !p.v.mobile) await pictureSize(p, S); // the button is in a menu there
+      // The film ends: back to its page, as in the TV app.
+      await p.ev(`(function(){var v=${VIDEO};v.currentTime=v.duration-0.4;})()`);
+      await p.waitFor('the film\'s page after its end', `!${VIDEO} && __t.has(${JSON.stringify(p.v.tv ? { sel: 'button,[data-focusable]', text: SIGNS.listed, has: true } : BACK)})`, 6000);
     });
   },
   // Another provider profile is switched on: Home shows its titles, also when another tab heard of it first
@@ -789,8 +821,21 @@ const FLOW_SESSIONS = {
       await p.ev(`localStorage.setItem('config_hash', 'h2')`);
       S.profile = 1;
       await p.push('config_changed', { hash: 'h2' });
-      const shown = `!!__t.card(${JSON.stringify(SIGNS.afterSwitch)})`;
-      await p.waitFor('a title of the new profile', shown, 5000);
+      const has = (n) => `!!__t.card(${JSON.stringify(SIGNS.profiles[n - 1])})`;
+      await p.waitFor('a title of the new profile', has(1), 5000);
+      // Switched while the connection was gone (asleep): the page hears of nothing, and asks when it is back.
+      S.profile = 2;
+      await p.ev(`window.dispatchEvent(new Event('socket-reconnected'))`);
+      await p.waitFor('a title of the profile switched to meanwhile', has(2), 5000);
+      // Two hours later the page is looked at again: Home is asked for anew, and stays where it was scrolled to.
+      S.profile = 3;
+      const pane = `document.getElementById('app-content-scroll')`;
+      const at = await p.ev(`(${pane}.scrollTop = 150, ${pane}.scrollTop)`);
+      await p.ev(`(function(){var now=Date.now;Date.now=function(){return now.call(Date)+7200000;};document.dispatchEvent(new Event('visibilitychange'));})()`);
+      await p.waitFor('a new title after two hours', has(3), 5000);
+      const now = await p.ev(`${pane}.scrollTop`);
+      if (now !== at) throw new Error(`Home jumped from ${at} to ${now}`);
+      const shown = has(3);
       S.homeDown = true;
       const asks = S.homeAsks;
       await p.push('config_changed', { hash: 'h3' });
@@ -838,6 +883,21 @@ const FLOW_SESSIONS = {
       await p.waitFor('the second season', `__t.text(${JSON.stringify(SIGNS.episode)})`, 5000);
       await sleep(1400);
       if (await p.ev(`__t.text('Chapter 3')`)) throw new Error('episodes of the first season are in the list of the second');
+      // Loaded again on this page (two entries over Home's): the app is on Home, and one Back leaves it.
+      await p.ev('void setTimeout(function(){location.reload();},0)');
+      const t0 = Date.now();
+      for (;;) {
+        try { await p.waitFor('Home after loading again', `(history.state || {}).homeBase === 1 && (${HOME_SIGN}) && !__t.has(${JSON.stringify(BACK)})`, 4000); break; } catch (e) {
+          if (Date.now() - t0 > scaled(12000)) throw e;
+          await sleep(100);
+        }
+      }
+      await p.ev('void setTimeout(function(){history.back();},0)');
+      const left = Date.now();
+      while ((await p.ev('location.href').catch(() => '')) !== 'about:blank') {
+        if (Date.now() - left > scaled(3000)) throw new Error('Back on Home does nothing after loading again');
+        await sleep(50);
+      }
     });
   },
 };

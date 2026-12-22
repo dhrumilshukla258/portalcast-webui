@@ -72,7 +72,8 @@ const listed = (type, row) => {
   return { ...c, id: row[0], is_series: type === 'series' ? 1 : 0, category_id: c.category, category: undefined };
 };
 
-const SECOND_SHORE = card('movie', ['301', 'Second Shore', 'Drama', '2023', '7.3']);
+const PROFILE_TITLES = ['Second Shore', 'Third Harbour', 'Fourth Pier'];
+const PROFILE_CARDS = PROFILE_TITLES.map((title, i) => card('movie', [`30${i + 1}`, title, 'Drama', '2023', '7.3']));
 const MOVIE_CARDS = MOVIES.map((r) => card('movie', r));
 const SERIES_CARDS = SERIES.map((r) => card('series', r));
 const ALL_CARDS = [...MOVIE_CARDS, ...SERIES_CARDS];
@@ -100,12 +101,12 @@ const GROUPS = [{ id: 'g1', title: 'General' }, { id: 'g2', title: 'Sports and n
  * is taken (others get 401 until a refresh); versioned: answers carry the catalog version the app
  * watches (X-Catalog-Version: <start>.<n>, with a Date). The test reads the logs.
  * linkDown: that many film links answer 503 first (a proxy whose server is away); profile: the provider
- * profile (1 has Second Shore on Home); homeDown: Home answers 503; *Delay: that answer takes so long.
+ * profile (each has a title of its own on Home); homeDown: Home answers 503; *Delay: that answer takes so long.
  */
 export const serverOf = (ctx) => (ctx.srv ||= {
   gen: 0, versioned: false, validToken: null, limitMedia: false, channelDelay: 0,
   live: [], proxy: [], movieLinks: 0, channelAsks: 0, refreshes: 0, progress: [],
-  linkDown: 0, linkDelay: 0, profile: 0, homeDown: false, homeAsks: 0, profileDelay: 0, profileAsks: 0, saveDelay: 0, saved: [], longPages: 0,
+  guideDown: false, linkDown: 0, linkDelay: 0, profile: 0, homeDown: false, homeAsks: 0, profileDelay: 0, profileAsks: 0, saveDelay: 0, saved: [], longPages: 0,
 });
 export const restartServer = (ctx) => { serverOf(ctx).gen += 1; };
 
@@ -166,13 +167,14 @@ function api(method, p, q, body, ctx) {
   if (get && p === '/user/watched') return json({ data: [] });
   if (get && p === '/user/opensubtitles') return json({ linked: false });
   // Provider and guide
-  if (get && p === '/v2/provider-key') return json({ providerKey: 'demo_portal' });
+  if (get && p === '/v2/provider-key') return json({ providerKey: `demo_portal${S.profile || ''}` });
   if (get && p === '/v2/expiry') return json({ success: true, expiry: null });
   if (get && p === '/v2/groups') return json(GROUPS);
   if (get && p === '/v2/channels') { S.channelAsks += 1; return { ...json(channelsOf(S.gen)), delayMs: S.channelDelay }; }
   if (get && p === '/v2/movie-groups') return json([{ id: '1', title: 'Drama' }, { id: '3', title: 'Comedy' }]);
   if (get && p === '/v2/series-groups') return json([{ id: '2', title: 'Drama' }, { id: '4', title: 'Mystery' }]);
   if (get && p === '/v2/epg/window') {
+    if (S.guideDown) return { ...text('away', 503), expected: true };
     const now = NOW_S();
     const hour = 3600, start = now - (now % hour);
     const data = {};
@@ -233,7 +235,7 @@ function api(method, p, q, body, ctx) {
     const type = q.type === 'movie' || q.type === 'series' ? q.type : undefined;
     return json({
       rows: [
-        { key: 'popular', kind: 'popular', title: 'Popular this week', data: [...(S.profile ? [SECOND_SHORE] : []), ...byType(type)].slice(0, 8) },
+        { key: 'popular', kind: 'popular', title: 'Popular this week', data: [...(S.profile ? [PROFILE_CARDS[S.profile - 1]] : []), ...byType(type)].slice(0, 8) },
         { key: 'picks', kind: 'picks', title: 'Picked for you', data: byType(type).slice().reverse().slice(0, 8) },
       ],
       genreOrder: ['Drama', 'Comedy'],
@@ -375,7 +377,7 @@ export const SIGNS = {
   channel: 'Demo One',
   game: 'Harbour FC',
   listed: 'Copper Canyon',
-  afterSwitch: 'Second Shore',
+  profiles: PROFILE_TITLES,
   longSeries: 'Marble Court',
   setting: 'Sample setting label',
 };

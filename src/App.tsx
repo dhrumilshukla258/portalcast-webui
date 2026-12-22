@@ -37,6 +37,7 @@ import TitleMenu from '@/components/organisms/TitleMenu';
 import { TitleMenuContext, type TitleMenuExtra } from '@/context/TitleMenuContext';
 import { clearResponseCache } from '@/api/responseCache';
 import { useAnswersUpdated } from '@/hooks/useAnswersUpdated';
+import { useAgedAnswer } from '@/hooks/useAgedAnswer';
 import { loadHiddenTitles, clearHiddenTitles } from '@/utils/hiddenTitles';
 import PeopleView from '@/components/organisms/people/PeopleView';
 import type { PeopleKind } from '@/api/endpoints/discover';
@@ -139,9 +140,10 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
 
   // Home's rows; again when a stored copy was shown and the server's differs.
   const homeUpdated = useAnswersUpdated('/v2/home');
+  const homeAged = useAgedAnswer('/v2/home');
   useEffect(() => {
     if (user) fetchRecommendations(discoverActiveType);
-  }, [user?.id, discoverActiveType, fetchRecommendations, homeUpdated]);
+  }, [user?.id, discoverActiveType, fetchRecommendations, homeUpdated, homeAged]);
 
   const {
     history,

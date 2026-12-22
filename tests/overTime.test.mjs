@@ -41,6 +41,8 @@ const { fetchSports, peekSports } = await import('../src/utils/sportsCache.ts');
 const { sameSchedule } = await import('../src/utils/sportsLayout.ts');
 const { loadSeason } = await import('../src/utils/seasonPages.ts');
 const { createPlayLink } = await import('../src/utils/playLink.ts');
+const { entriesUnder } = await import('../src/utils/historyEntries.ts');
+const { sameTrack, subtitlesOf } = await import('../src/utils/trackChoice.ts');
 
 /** Asks for `path` and answers it. */
 const load = async (path, body) => {
@@ -155,6 +157,43 @@ test('a server that is away is asked again; one that refuses is not', async () =
   link.begin(async () => { throw { response: { status: 502, data: { error: 'The provider has no such title' } } }; });
   assert.equal(await link.renew('old'), 'refused');
   assert.equal(await link.renew('old'), 'refused');
+});
+
+test('when the server last answered is known; a browser store that never opens is not waited for', async (t) => {
+  const { answeredAt } = await import('../src/api/responseCache.ts');
+  await load('/v2/groups', { of: 'the server' });
+  assert.ok(Date.now() - answeredAt('/v2/groups') < 1000);
+  assert.equal(answeredAt('/v2/never-asked'), 0);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  // An open that never answers (iOS 14): the app goes on without it.
+  Object.defineProperty(globalThis, 'indexedDB', { value: { open: () => ({}) }, configurable: true });
+  const { readAnswer } = await import('../src/utils/answerStore.ts?never-opens');
+  const read = readAnswer('any');
+  t.mock.timers.tick(2000);
+  assert.equal(await read, undefined);
+});
+
+test('the audio and subtitles picked are found in the next episode', () => {
+  const tracks = [{ label: 'Stereo', language: 'en' }, { label: 'Surround', language: 'en' }, { label: 'Track 3', language: 'de' }];
+  assert.equal(sameTrack(tracks, { label: 'Surround', language: 'en' }), tracks[1]);
+  assert.equal(sameTrack(tracks, { label: 'Other', language: 'de' }), tracks[2]);
+  assert.equal(sameTrack(tracks, { label: 'Other', language: 'fr' }), undefined);
+  assert.equal(sameTrack([{ label: 'A', language: 'und' }], { label: 'B', language: 'und' }), undefined);
+});
+
+test('subtitles: a new link keeps the added ones, the next episode starts with its own', () => {
+  const shown = [{ id: 2 }, { id: 'sub_os:1' }, { id: 'local_a' }];
+  assert.deepEqual(subtitlesOf(shown, true, null), shown);
+  assert.deepEqual(subtitlesOf(shown, true, [{ id: 3 }]).map((t) => t.id), [3, 'sub_os:1', 'local_a']);
+  assert.deepEqual(subtitlesOf(shown, false, null), []);
+  assert.deepEqual(subtitlesOf(shown, false, [{ id: 3 }]), [{ id: 3 }]);
+});
+
+test('how many entries lie under a page: tabs, titles and panels', () => {
+  assert.equal(entriesUnder(null), 0);
+  assert.equal(entriesUnder({ depth: 0, homeBase: 1 }), 0);
+  assert.equal(entriesUnder({ depth: 2, under: 3 }), 3);
+  assert.equal(entriesUnder({ depth: 0, under: 1, filterSheet: 2 }), 3);
 });
 
 test('a new version waits while a film is paused', async (t) => {

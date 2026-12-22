@@ -1,4 +1,5 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
+import { entriesUnder } from '@/utils/historyEntries';
 import type { MediaItem, ContextType } from '@/types';
 
 export interface NavFrame {
@@ -302,7 +303,7 @@ export function useNavigationHistory({
     // later Back press could skip over frames or restore an already-stale
     // one. Push one entry per unit of depth gained to keep them 1:1.
     for (let depth = prevNavDepth.current + 1; depth <= navDepth; depth++) {
-      window.history.pushState({ depth }, '');
+      window.history.pushState({ depth, under: entriesUnder(window.history.state) + 1 }, '');
     }
     prevNavDepth.current = navDepth;
   }, [navDepth]);
@@ -378,8 +379,8 @@ export function useNavigationHistory({
     const steps = frames + (onTabEntry.current && !away ? 1 : 0);
     const land = () => {
       if (away && !onTabEntry.current) {
-        mark({ homeBase: 1, tabAway: 0 });
-        try { window.history.pushState({ depth: 0, tabAway: 1 }, ''); } catch { /* fine */ }
+        mark({ homeBase: 1, tabAway: 0, under: 0 });
+        try { window.history.pushState({ depth: 0, tabAway: 1, under: 1 }, ''); } catch { /* fine */ }
       } else mark(away ? { tabAway: 1 } : { homeBase: 1, tabAway: 0 });
       onTabEntry.current = away;
     };
@@ -388,9 +389,19 @@ export function useNavigationHistory({
     window.history.go(-steps);
   }, [onMove]);
 
-  // The app opens on Home: this entry is Home's.
+  // The app opens on Home: this entry is Home's. Loaded again on a page further in (or in the
+  // player), it first goes down to Home's own: Back would else have to pass the old entries.
+  const started = useRef(false);
   useEffect(() => {
-    try { window.history.replaceState({ ...(window.history.state ?? {}), depth: 0, homeBase: 1 }, ''); } catch { /* fine */ }
+    if (started.current) return;
+    started.current = true;
+    const mark = () => {
+      try { window.history.replaceState({ ...(window.history.state ?? {}), depth: 0, homeBase: 1 }, ''); } catch { /* fine */ }
+    };
+    const under = entriesUnder(window.history.state);
+    if (under === 0) { mark(); return; }
+    quietPop.current = mark;
+    window.history.go(-under);
   }, []);
 
   return {

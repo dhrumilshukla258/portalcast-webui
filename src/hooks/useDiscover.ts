@@ -30,6 +30,12 @@ export interface DiscoverRowState {
   loading?: boolean;
 }
 
+/** Page 1 came again: a row scrolled further stays as it is, unless its beginning changed. */
+function withPageOne(shown: DiscoverRowState | undefined, first: DiscoverRowState): DiscoverRowState {
+  const same = !!shown && shown.page > 1 && first.items.every((item, i) => shown.items[i]?.id === item.id);
+  return same ? shown : first;
+}
+
 const EMPTY_ROW: DiscoverRowState = { items: [], page: 1, hasMore: false, loadingMore: false };
 
 // Sibling to useMediaLibrary.ts rather than folded into it — Discover (facets/browse-by-
@@ -132,16 +138,17 @@ export function useDiscover() {
   }, [userId]);
 
   const fetchWhatsNew = useCallback(async (type?: 'movie' | 'series') => {
-    setLoadingWhatsNew(true);
+    // Asked again: what is shown stays until the answer is there.
+    setLoadingWhatsNew(whatsNewRef.current.items.length === 0);
     try {
       const response = await getDiscoverBrowse({ type, page: 1 });
-      setWhatsNew({
+      setWhatsNew((shown) => withPageOne(shown, {
         items: response.data,
         page: 1,
         total: response.total_items,
         hasMore: response.data.length < response.total_items,
         loadingMore: false,
-      });
+      }));
     } catch (err) {
       console.error('Failed to load what\'s new', err);
     } finally {
@@ -188,7 +195,7 @@ export function useDiscover() {
         setGenreRows((prev) => {
           const next = { ...prev };
           for (const r of rows) {
-            next[r.genre] = { items: r.data, page: 1, hasMore: r.data.length < r.total_items, loadingMore: false, loading: false };
+            next[r.genre] = withPageOne(prev[r.genre], { items: r.data, page: 1, hasMore: r.data.length < r.total_items, loadingMore: false, loading: false });
           }
           return next;
         });
@@ -233,10 +240,11 @@ export function useDiscover() {
   // refetched flips to "loading" in this same pass instead of only doing so
   // per-genre as each fetch happens to kick off.
   const beginGenreRefresh = useCallback((genres: string[]) => {
-    setGenreRows(() => {
+    setGenreRows((shown) => {
       const next: Record<string, DiscoverRowState> = {};
       for (const genre of genres) {
-        next[genre] = { items: [], page: 1, hasMore: false, loadingMore: false, loading: true };
+        // The view is one type's: a row it has is only asked for again.
+        next[genre] = shown[genre]?.items.length ? shown[genre] : { items: [], page: 1, hasMore: false, loadingMore: false, loading: true };
       }
       return next;
     });

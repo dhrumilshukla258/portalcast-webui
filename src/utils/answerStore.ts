@@ -41,8 +41,15 @@ function open(version?: number): Promise<IDBDatabase | null> {
   });
 }
 
+/** Some browsers never answer an open (iOS 14): the app then goes on without it, and uses it if it comes. */
+const OPEN_LIMIT_MS = 2000;
+
 function db(): Promise<IDBDatabase | null> {
-  dbPromise ??= open();
+  if (!dbPromise) {
+    const opened = open();
+    dbPromise = Promise.race([opened, new Promise<null>((resolve) => setTimeout(() => resolve(null), OPEN_LIMIT_MS))]);
+    void opened.then((d) => { dbPromise = Promise.resolve(d); });
+  }
   return dbPromise;
 }
 

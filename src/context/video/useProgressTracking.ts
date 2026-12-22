@@ -19,6 +19,7 @@ interface UseProgressTrackingArgs {
   rawStreamUrl?: string | null;
   episodes?: any[];
   onEpisodeSelect?: (item: any) => void;
+  onBack: () => void;
   streamUrl?: string | null;
   resetRecoveryState: () => void;
   /** The viewer said where to start (a Continue Watching card, a cast). */
@@ -37,6 +38,7 @@ export function useProgressTracking({
   rawStreamUrl,
   episodes,
   onEpisodeSelect,
+  onBack,
   streamUrl,
   resetRecoveryState,
   positionChosen,
@@ -195,16 +197,14 @@ export function useProgressTracking({
   ]);
 
   const handleEnded = useCallback(() => {
+    if (contentType === 'tv') return;
     completePlayback();
-
-    if (episodes && episodes.length > 0 && item && onEpisodeSelect) {
-      const { episode: nextEp } = resolveAdjacentEpisode(episodeLookup, episodes, 1);
-      if (nextEp) {
-        toast.info(EPISODES.playingNext(nextEp.name || nextEp.title || ''));
-        onEpisodeSelect(nextEp);
-      }
-    }
-  }, [episodes, item, onEpisodeSelect, completePlayback, episodeLookup]);
+    const next = episodes && item && onEpisodeSelect ? resolveAdjacentEpisode(episodeLookup, episodes, 1).episode : null;
+    // A film, or the season's last episode: back to where it was opened, as in the TV app.
+    if (!next || !onEpisodeSelect) return onBack();
+    toast.info(EPISODES.playingNext(next.name || next.title || ''));
+    onEpisodeSelect(next);
+  }, [contentType, episodes, item, onEpisodeSelect, onBack, completePlayback, episodeLookup]);
 
   const playNextEpisode = useCallback(async () => {
     if (episodes && episodes.length > 0 && item && onEpisodeSelect) {

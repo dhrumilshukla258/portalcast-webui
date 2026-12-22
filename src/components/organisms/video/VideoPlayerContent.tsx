@@ -25,6 +25,7 @@ import { TopBar } from '@/components/organisms/layout/TopBar';
 import { TVControls } from '@/components/organisms/video/TVControls';
 import { VODControls } from '@/components/organisms/video/VODControls';
 import { useVideoContext } from '@/context/video';
+import { useTrackChoice } from '@/context/video/useTrackChoice';
 import { PlayPauseFlash } from '@/components/molecules/PlayPauseFlash';
 import { useVideoQuality } from '@/hooks/useVideoQuality';
 import { bindSubtitleDelay, applySubtitleDelay, getSubtitleDelay } from '@/utils/subtitleDelay';
@@ -100,6 +101,7 @@ const VideoPlayerContent: React.FC = () => {
   const remote = useMediaRemote(playerRef);
   const source = useProxy ? streamUrl || rawStreamUrl : rawStreamUrl || streamUrl;
   const playerKey = JSON.stringify([reloadTrigger, useProxy, source, progressId]);
+  useTrackChoice(playerRef, playerKey);
 
   // Identity of the playing title, as the server keys catalog items (movie stream id /
   // episode id); live is shown but never reported.

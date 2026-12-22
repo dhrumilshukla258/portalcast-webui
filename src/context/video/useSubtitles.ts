@@ -4,6 +4,7 @@ import { toast } from 'react-toastify';
 import { getBaseUrl } from '@/api/config';
 import { subtitleDownloadUrl } from '@/utils/subtitleDownload';
 import { noteOnlineSubtitle } from '@/utils/subtitleKept';
+import { subtitlesOf } from '@/utils/trackChoice';
 import { getSubtitleDelay, setSubtitleDelay } from '@/utils/subtitleDelay';
 import { probeStreamSubtitles, searchOnlineSubtitles as apiSearchOnlineSubtitles } from '@/api/endpoints/subtitles';
 
@@ -31,7 +32,13 @@ export function useSubtitles(
   // The language of the last search (what a kept subtitle is filed under on the server).
   const searchLang = useRef('en');
 
+  // Whose subtitles are listed: a new link for the same file keeps them, the next episode has its own.
+  const titleId = String(item?.id ?? '');
+  const listedFor = useRef(titleId);
   useEffect(() => {
+    const sameTitle = listedFor.current === titleId;
+    listedFor.current = titleId;
+    let cancelled = false;
     if (!streamUrl || contentType === 'tv') {
       setSubtitles([]);
       return;
@@ -55,10 +62,11 @@ export function useSubtitles(
     // `lib=1`: a Jellyfin file played straight from Jellyfin (it still carries this server's token).
     const isLibrary = streamUrl.includes('/api/local/') || /[?&]lib=1(&|$)/.test(streamUrl);
     if (!isProgressive && !isLibrary) {
-      setSubtitles([]);
+      setSubtitles((shown) => subtitlesOf(shown, sameTitle, []));
       return;
     }
 
+    setSubtitles((shown) => subtitlesOf(shown, sameTitle, null));
     const fetchSubtitles = async () => {
       try {
         // The active stream's own token proves identity to the subtitle
@@ -70,7 +78,7 @@ export function useSubtitles(
 
         const b64url = btoa(rawStreamUrl!);
         const data = await probeStreamSubtitles(rawStreamUrl!, streamToken);
-        if (!data) return;
+        if (!data || cancelled) return;
         const hostPart = getBaseUrl().replace("/api", "");
         // The file's own subtitle files first (Jellyfin's external subtitles, a folder's
         // .srt; servers from 2026-10-29), then the ones inside the video.
@@ -86,14 +94,15 @@ export function useSubtitles(
           srclang: sub.language || 'und',
           id: sub.index,
         }));
-        setSubtitles([...external, ...embedded]);
+        setSubtitles((shown) => subtitlesOf(shown, sameTitle, [...external, ...embedded]));
       } catch (err) {
         console.error("Failed to fetch subtitles:", err);
       }
     };
 
     fetchSubtitles();
-  }, [streamUrl, rawStreamUrl, contentType]);
+    return () => { cancelled = true; };
+  }, [streamUrl, rawStreamUrl, contentType, titleId]);
 
   // A language code (older callers), or what the viewer typed in the search form: anything
   // left out is taken from the title playing.
