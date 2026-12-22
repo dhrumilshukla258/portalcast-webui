@@ -115,7 +115,7 @@ const svg = (id) => ({
   body: `<svg xmlns="http://www.w3.org/2000/svg" width="342" height="513" viewBox="0 0 342 513"><rect width="342" height="513" fill="hsl(${hue(id)},45%,28%)"/><circle cx="171" cy="200" r="70" fill="hsl(${hue(id)},50%,45%)"/></svg>`,
 });
 
-const FIRST_CHUNK = 44 + 8000 * 5; // header and 5 seconds
+const FIRST_CHUNK = 44 + 8000 * 30; // header and 30 seconds (a demuxer reads well past the header before it plays)
 let wav = null;
 /** A minute of silence (8 kHz, 8 bit, mono): the player has something to play, without a video codec. */
 const silence = () => {
@@ -315,7 +315,7 @@ export function route({ method, path, query, body, range, auth }, ctx) {
     const all = silence();
     const m = /bytes=(\d*)-(\d*)/.exec(range || '');
     S.proxy.push({ t: query.t, from: m && m[1] ? Number(m[1]) : 0 });
-    // limitMedia: the first link gives 5 seconds, then the next range waits (the test answers it 403).
+    // limitMedia: the first link gives 30 seconds, then the next range waits (the test answers it 403).
     if (S.limitMedia && query.t === 'demo-media' && m) {
       const from = m[1] ? Number(m[1]) : 0;
       if (from >= FIRST_CHUNK) return { hold: true, name: 'media' };

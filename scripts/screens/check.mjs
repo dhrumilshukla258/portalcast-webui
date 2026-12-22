@@ -579,12 +579,18 @@ async function pressChannel(p, name) {
   await p.waitFor(`channel ${name} (to press)`, `__t.text(${JSON.stringify(name)})`, 3000);
   if (!(await p.ev(`__t.clickDeep(${JSON.stringify(name)})`))) throw new Error(`cannot press ${name}`);
 }
-/** The page is a new one: waits until the marker set before is gone, then for Home. */
+/** The page starts anew (a reload swaps the frame under the connection): about:blank, then the address again; kept data (IndexedDB) stays. */
 async function afterReload(p) {
-  await p.ev('window.__still = 1');
-  await p.ev('setTimeout(function(){location.reload();},0)');
-  await p.waitFor('the page reloaded', 'window.__still !== 1', 8000);
-  await p.waitFor('Home after the reload', HOME_SIGN, 8000);
+  await p.cdp.send('Page.navigate', { url: 'about:blank' });
+  await sleep(150);
+  await p.cdp.send('Page.navigate', { url: `${ORIGIN}/#/` });
+  const t0 = Date.now();
+  for (;;) {
+    try { await p.waitFor('Home after the reload', HOME_SIGN, 8000); return; } catch (e) {
+      if (Date.now() - t0 > scaled(14000)) throw e;
+      await sleep(200);
+    }
+  }
 }
 /** The channel plays on its NEW link: the server saw it, nothing is shown as an error, no reload. */
 async function playsNewLink(p, S, token) {
@@ -633,7 +639,7 @@ const FLOW_SESSIONS = {
     });
   },
   // A film plays; the server refuses the link in the middle (403): it goes on at the same place with a
-  // new link. The invented server gives the first link 5 s, holds the next range, and answers it 403.
+  // new link. The invented server gives the first link 30 s, holds the next range (a jump to 40 s asks for it), and answers it 403.
   'flow-refused': async (p) => {
     const S = serverOf(p.ctx); S.limitMedia = true;
     await p.open(true);
@@ -644,12 +650,16 @@ const FLOW_SESSIONS = {
       await p.click('Play button', playLabel(p));
       await waitVideo(p, S, 'the film plays', VIDEO_PLAYING, 10000);
       await waitNode(() => p.held.has('media'), 10000, 'the player asked for more of the film');
-      await waitVideo(p, S, '5 s played', `${VIDEO}.currentTime >= 4.5`, 8000);
-      const at = await p.ev(`${VIDEO}.currentTime`);
+      await waitVideo(p, S, '3 s played', `${VIDEO}.currentTime >= 3`, 8000);
+      // Jump past what the first link gave (30 s): the player asks for that part, the server holds it.
+      const first = p.held.get('media');
+      await p.ev(`${VIDEO}.currentTime = 40`);
+      await waitNode(() => p.held.get('media') !== first, 8000, 'the player asked for the part at 40 s');
+      const at = 40;
       const refuse = p.held.get('media'); p.held.delete('media');
       await refuse({ status: 403, type: 'text/plain', body: 'link refused' });
       await waitNode(() => S.proxy.some((x) => x.t === 'demo-media-2'), 8000, 'the film was asked for with a new link');
-      await p.waitFor(`the film goes on at ${at.toFixed(1)} s`, `(function(){var v=${VIDEO};return !!v&&!v.error&&v.currentTime>=${at - 1};})()`, 3500);
+      await p.waitFor(`the film goes on at ${at} s`, `(function(){var v=${VIDEO};return !!v&&!v.error&&v.currentTime>=${at - 1};})()`, 3500);
       await noErrorToast(p);
     });
   },
