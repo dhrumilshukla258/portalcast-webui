@@ -2,7 +2,7 @@
 // six sizes. Plain Node (built-in WebSocket and fetch), no package. See docs/skill-build-deploy.md.
 //
 //   node scripts/screens/check.mjs [--chrome PATH] [--dist dist] [--out screens] [--only a,b]
-//                                  [--sizes 390x844,tv-1920x1080] [--jobs N] [--no-sandbox] [--budget-s 150]
+//                                  [--sizes 390x844,tv-1920x1080] [--jobs N] [--no-sandbox] [--budget-s 150: on a free machine, more on a slow one]
 //
 // Chrome: --chrome, else env PORTALCAST_CHROME / CHROME_PATH / CHROME_BIN / PORTALCAST_CHROME_DIR,
 // else any env variable with "chrome" in its name, else PATH. Exit 1 on any problem.
@@ -1051,16 +1051,17 @@ async function main() {
       await p.close();
     }
   };
+  const budget = Math.round(args.budget * SCALE);
   const deadline = setTimeout(() => {
     if (finished) return;
     finished = true;
-    console.error(`\nout of time (${args.budget} s): ${next} of ${jobs.length} pages started`);
+    console.error(`\nout of time (${budget} s): ${next} of ${jobs.length} pages started`);
     // A page that was not started is a failure and says so.
     for (const { v, s } of jobs.slice(next)) for (const name of SCREEN_NAMES[s]) results.push({ screen: name, ms: 0, problems: ['not started: out of time'], variant: v.id, session: s });
-    const ok = report([...extra, `time: not finished within ${args.budget} s`]);
+    const ok = report([...extra, `time: not finished within ${budget} s`]);
     cleanup();
     process.exit(ok ? 1 : 1);
-  }, args.budget * 1000);
+  }, budget * 1000);
   await Promise.all(Array.from({ length: Math.min(limit, jobs.length) }, worker));
   clearTimeout(deadline);
   finished = true;
