@@ -65,7 +65,8 @@ const AddUserModal: React.FC<AddUserModalProps> = ({
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder="At least 6 characters"
+            placeholder="At least 8 characters"
+            minLength={8}
             className="w-full bg-page border border-line hover:border-line-strong focus:border-focus rounded-xl px-4 py-3 text-sm text-fg focus:outline-hidden focus:ring-1 focus:ring-focus"
           />
         </div>
