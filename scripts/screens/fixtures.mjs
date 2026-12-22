@@ -106,7 +106,7 @@ const GROUPS = [{ id: 'g1', title: 'General' }, { id: 'g2', title: 'Sports and n
 export const serverOf = (ctx) => (ctx.srv ||= {
   gen: 0, versioned: false, validToken: null, limitMedia: false, channelDelay: 0,
   live: [], proxy: [], movieLinks: 0, channelAsks: 0, refreshes: 0, progress: [],
-  guideDown: false, linkDown: 0, linkDelay: 0, profile: 0, homeDown: false, homeAsks: 0, profileDelay: 0, profileAsks: 0, saveDelay: 0, saved: [], longPages: 0,
+  guideDown: false, guideEmpty: false, sockets: 0, linkDown: 0, linkDelay: 0, profile: 0, homeDown: false, homeAsks: 0, profileDelay: 0, profileAsks: 0, saveDelay: 0, saved: [], longPages: 0,
 });
 export const restartServer = (ctx) => { serverOf(ctx).gen += 1; };
 
@@ -184,7 +184,7 @@ function api(method, p, q, body, ctx) {
         { start_timestamp: String(now + 1800), stop_timestamp: String(now + 5400), name: `Late Edition ${i + 1}`, description: 'Another invented programme.' },
       ];
     });
-    return json({ timestamp: new Date().toISOString(), windowStart: start, windowEnd: start + 6 * hour, data }, 200, { etag: '"demo-epg"' });
+    return json({ timestamp: new Date().toISOString(), windowStart: start, windowEnd: start + 6 * hour, data: S.guideEmpty ? {} : data }, 200, { etag: '"demo-epg"' });
   }
   if (method === 'POST' && p === '/v2/media-info') return json({ ok: true });
   // Movies and series (catalog)
@@ -323,7 +323,7 @@ export function route({ method, path, query, body, range, auth }, ctx) {
   const S = serverOf(ctx);
   if (path === '/socket.io/') {
     // Engine.IO 4 over polling, just enough for socket.io-client to connect and stay quiet.
-    if (method === 'GET' && !query.sid) return text('0{"sid":"demo-sid","upgrades":[],"pingInterval":3600000,"pingTimeout":3600000,"maxPayload":1000000}');
+    if (method === 'GET' && !query.sid) { S.sockets += 1; ctx.sioAcked = false; return { ...text('0{"sid":"demo-sid","upgrades":[],"pingInterval":3600000,"pingTimeout":3600000,"maxPayload":1000000}'), drop: 'sio' }; }
     if (method === 'POST') {
       const connecting = !ctx.sioAcked && String(body || '').startsWith('40');
       if (connecting) { ctx.sioAcked = true; return { ...text('ok'), release: { name: 'sio', body: '40{"sid":"demo-socket"}' } }; }

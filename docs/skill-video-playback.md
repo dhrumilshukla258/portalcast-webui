@@ -56,7 +56,7 @@ Every history state counts the app's entries under it (`under`, and the levels o
 `loadEpgData()` in `useMediaLibrary.ts` calls `getEPGWindow(6, etag)` (`src/api/endpoints/epg.ts`, `GET /api/v2/epg/window?hours=6`), not the whole guide. The player shows only now and next (`useEpgSync.ts`).
 
 - Channels with nothing in the window are absent, so readers keep the `epgData[id] || []` fallback.
-- The `ETag` is kept in a ref and sent as `If-None-Match`; a 304 keeps the current data without a state update. While `contentType === 'tv'` it refreshes when the last answer is older than 30 minutes (`EPG_REFRESH_MS`), looked at every minute and on tab focus, so a load that failed is tried again a minute later.
+- The `ETag` is kept in a ref and sent as `If-None-Match`; a 304 keeps the current data without a state update. While `contentType === 'tv'` it refreshes when the last answer is older than 30 minutes (`EPG_REFRESH_MS`), looked at every minute and on tab focus, so a load that failed is tried again a minute later. An empty guide means "not yet": what is shown stays, and it is asked for again too.
 - A 404 sets `epgWindowUnsupportedRef` and falls back to `getEPG()` for the session.
 - `getEPGWindow()` uses `authFetch` rather than `api.get` because it needs the raw status and headers.
 

@@ -44,7 +44,7 @@ export function installStaleBuildHandler(): void {
  * The offline cache (service worker) serves the previous build first and installs a new one in
  * the background; without this the new build only showed on a later visit (the owner kept
  * seeing old screens after a deploy, cookies cleared or not). When a new worker takes over,
- * the page reloads into it, but never while the player is open, playing or paused (it waits for that). New builds are
+ * the page reloads into it, but never while the player is open, playing or paused, or a form is being filled in (it waits for that). New builds are
  * also looked for when the app comes back to the front and every 30 minutes.
  */
 export function installServiceWorkerUpdates(): void {
@@ -53,8 +53,19 @@ export function installServiceWorkerUpdates(): void {
   const hadController = !!sw.controller; // first install: nothing old on screen
   let pending = false;
   const playerOpen = () => !!document.querySelector('video');
+  // Fields typed in or changed and still on the page (React keeps their defaultValue equal to their value).
+  const FIELDS = ['INPUT', 'TEXTAREA', 'SELECT'];
+  const edited = new Set<HTMLInputElement>();
+  document.addEventListener('input', (event) => {
+    edited.forEach((field) => { if (!field.isConnected) edited.delete(field); });
+    const field = event.target as HTMLInputElement | null;
+    if (field && FIELDS.includes(field.tagName)) edited.add(field);
+  }, true);
+  const formInUse = () =>
+    FIELDS.includes(document.activeElement?.tagName ?? '')
+    || Array.from(edited).some((field) => field.isConnected && (field.value !== '' || field.tagName === 'SELECT'));
   const reloadWhenIdle = () => {
-    if (!playerOpen()) { window.location.reload(); return; }
+    if (!playerOpen() && !formInUse()) { window.location.reload(); return; }
     setTimeout(reloadWhenIdle, 30_000);
   };
   sw.addEventListener('controllerchange', () => {

@@ -4,6 +4,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { URL_PATHS } from '@/api/config';
 import { webPlatformAdapter } from '@/api/platform';
 import { isTvApp } from '@/utils/helpers';
+import { profileChanged } from '@/utils/profileChanged';
 import { SocketContext } from '@/context/useSocket';
 import type { Device } from '@/context/SocketContextTypes';
 import { useAuth } from '@/context/AuthContext';
@@ -95,7 +96,7 @@ export const SocketProvider: React.FC<{ children: ReactNode }> = ({
         currentHash = data.hash;
         localStorage.setItem('config_hash', data.hash);
         // Also the first one heard of: it is sent when something changed.
-        window.dispatchEvent(new Event('config-changed'));
+        profileChanged();
       }
     });
 
@@ -154,6 +155,13 @@ export const SocketProvider: React.FC<{ children: ReactNode }> = ({
       socket.off('preferences_changed', handlePreferencesChanged);
     };
   }, [socket, isConnected, token, refreshProfile]);
+
+  // Signed out: the server knows this connection as the last viewer's, so it gets a new one.
+  useEffect(() => {
+    if (!socket || token || !joinedAs.current) return;
+    joinedAs.current = undefined;
+    socket.disconnect().connect();
+  }, [socket, token]);
 
   const castTo = useCallback((
     targetDeviceId: string,

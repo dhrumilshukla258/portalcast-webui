@@ -355,6 +355,7 @@ class Page {
         return;
       }
       if (r) {
+        if (r.drop) { this.held.delete(r.drop); this.ctx.pendingSio = null; } // a new connection: the old one's poll is over
         if (r.release) {
           const f = this.held.get(r.release.name);
           if (f) { this.held.delete(r.release.name); await f({ status: 200, type: 'text/plain; charset=UTF-8', body: r.release.body }); }
@@ -736,8 +737,13 @@ const FLOW_SESSIONS = {
       S.guideDown = true;
       await toLive(p);
       await sleep(300);
-      S.guideDown = false;
-      await p.ev(`document.dispatchEvent(new Event('visibilitychange'))`);
+      // Then the server is there and has no guide yet: that is not taken for the guide.
+      const look = `document.dispatchEvent(new Event('visibilitychange'))`;
+      S.guideDown = false; S.guideEmpty = true;
+      await p.ev(look);
+      await sleep(300);
+      S.guideEmpty = false;
+      await p.ev(look);
       await p.waitFor('the guide of the first channel', `__t.text('Evening Bulletin 1')`, 6000);
     });
   },
@@ -764,11 +770,13 @@ const FLOW_SESSIONS = {
       // The session ends while the account is being read: that late answer must not sign the viewer in again.
       S.profileDelay = 700;
       const asks = S.profileAsks;
+      const sockets = S.sockets;
       await p.ev(`window.dispatchEvent(new Event('focus'))`);
       await waitNode(() => S.profileAsks > asks, 3000, 'the account was asked for');
       await p.ev(`window.dispatchEvent(new Event('auth-expired'))`);
       await sleep(1000);
       if (await p.ev(`localStorage.getItem('auth_user')`)) throw new Error('the last viewer is stored again after the session ended');
+      if (S.sockets <= sockets) throw new Error('the socket still belongs to the last viewer');
     });
   },
   // Play is pressed, the link is slow, the viewer goes Back: nothing opens by itself, and another film opened
@@ -818,7 +826,7 @@ const FLOW_SESSIONS = {
     await flow(p, 'profile-switch', async () => {
       await p.go('#/');
       await p.waitFor('Home', HOME_SIGN, 6000);
-      await p.ev(`localStorage.setItem('config_hash', 'h2')`);
+      await p.ev(`Math.random = function () { return 0; }; localStorage.setItem('config_hash', 'h2')`); // no wait of up to 5 s
       S.profile = 1;
       await p.push('config_changed', { hash: 'h2' });
       const has = (n) => `!!__t.card(${JSON.stringify(SIGNS.profiles[n - 1])})`;
@@ -878,6 +886,8 @@ const FLOW_SESSIONS = {
       await p.click('Series', 'Series');
       await p.clickCard(SIGNS.longSeries);
       await p.waitFor('the long season', `__t.text('Chapter 1')`, 6000);
+      // The end of the list comes into view (it lies below the screen).
+      await p.ev(`[].forEach.call(document.querySelectorAll('[data-tv-layer]'), function (el) { el.scrollTop = el.scrollHeight; })`);
       await waitNode(() => S.longPages >= 1, 5000, 'more episodes were asked for');
       await p.click('Season 2', { sel: 'button', text: 'Season 2', has: true });
       await p.waitFor('the second season', `__t.text(${JSON.stringify(SIGNS.episode)})`, 5000);

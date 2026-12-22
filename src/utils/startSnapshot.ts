@@ -20,7 +20,17 @@ export function readSnapshot<T>(userId: number | string | undefined, key: string
   }
 }
 
+/** Not for a viewer who signed out while the answer was on its way. */
 export function saveSnapshot(userId: number | string | undefined, key: string, value: unknown): void {
+  try {
+    const now = JSON.parse(localStorage.getItem('auth_user') || 'null') as { id?: number | string } | null;
+    if (now?.id === userId) store(userId, key, value);
+  } catch {
+    // Unreadable: as signed out.
+  }
+}
+
+function store(userId: number | string | undefined, key: string, value: unknown): void {
   if (userId === undefined || userId === null) return;
   try {
     const raw = JSON.stringify(value);
@@ -33,7 +43,7 @@ export function saveSnapshot(userId: number | string | undefined, key: string, v
 /** Progress the server does not have yet (src/api/progress.ts): it outlives an expired session. */
 const UNSENT = 'unsent-progress';
 export const readUnsent = <T>(userId: number | string | undefined): T[] => readSnapshot<T[]>(userId, UNSENT) ?? [];
-export const saveUnsent = (userId: number | string | undefined, rows: unknown[]): void => saveSnapshot(userId, UNSENT, rows);
+export const saveUnsent = (userId: number | string | undefined, rows: unknown[]): void => store(userId, UNSENT, rows);
 
 export function clearSnapshots(): void {
   try {

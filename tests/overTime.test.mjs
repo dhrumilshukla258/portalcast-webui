@@ -173,6 +173,69 @@ test('when the server last answered is known; a browser store that never opens i
   assert.equal(await read, undefined);
 });
 
+test('a browser store that opens after the viewer signed out is emptied first', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const request = {};
+  let cleared = 0;
+  const database = {
+    objectStoreNames: { contains: () => true },
+    transaction: () => {
+      const tx = { objectStore: () => ({ clear: () => { cleared += 1; }, get: () => ({}) }) };
+      queueMicrotask(() => tx.oncomplete());
+      return tx;
+    },
+  };
+  Object.defineProperty(globalThis, 'indexedDB', { value: { open: () => request }, configurable: true });
+  const { readAnswer, clearAnswers } = await import('../src/utils/answerStore.ts?opens-late');
+  const read = readAnswer('any');
+  t.mock.timers.tick(2000);
+  await read;
+  await clearAnswers();
+  assert.equal(cleared, 0);
+  request.result = database;
+  request.onsuccess();
+  await settle();
+  assert.equal(cleared, 1);
+});
+
+test('a server without a page has answered: it is not asked every minute', async () => {
+  const { answeredAt } = await import('../src/api/responseCache.ts');
+  const got = cachedGet('/v2/discover/facets');
+  (await next('/v2/discover/facets')).answer({ error: 'Not found' }, 404);
+  await assert.rejects(got);
+  assert.ok(answeredAt('/v2/discover/facets') > 0);
+});
+
+test('a late answer is not saved for a viewer who signed out; unsent progress is', async () => {
+  const { readSnapshot, saveSnapshot, readUnsent, saveUnsent } = await import('../src/utils/startSnapshot.ts');
+  saveSnapshot(1, 'home:all', { rows: [1] });
+  assert.deepEqual(readSnapshot(1, 'home:all'), { rows: [1] });
+  const user = kept.get('auth_user');
+  kept.delete('auth_user');
+  saveSnapshot(1, 'home:movie', { rows: [2] });
+  saveUnsent(1, [{ a: 1 }]);
+  kept.set('auth_user', user);
+  assert.equal(readSnapshot(1, 'home:movie'), null);
+  assert.deepEqual(readUnsent(1), [{ a: 1 }]);
+});
+
+test('another profile: a page in the background waits until it is shown', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const document = Object.assign(new EventTarget(), { hidden: true });
+  Object.defineProperty(globalThis, 'document', { value: document, configurable: true });
+  const { profileChanged } = await import('../src/utils/profileChanged.ts');
+  let told = 0;
+  window.addEventListener('config-changed', () => { told += 1; });
+  profileChanged();
+  profileChanged();
+  t.mock.timers.tick(5000);
+  assert.equal(told, 0);
+  document.hidden = false;
+  document.dispatchEvent(new Event('visibilitychange'));
+  document.dispatchEvent(new Event('visibilitychange'));
+  assert.equal(told, 1);
+});
+
 test('the audio and subtitles picked are found in the next episode', () => {
   const tracks = [{ label: 'Stereo', language: 'en' }, { label: 'Surround', language: 'en' }, { label: 'Track 3', language: 'de' }];
   assert.equal(sameTrack(tracks, { label: 'Surround', language: 'en' }), tracks[1]);
@@ -202,13 +265,24 @@ test('a new version waits while a film is paused', async (t) => {
   const serviceWorker = Object.assign(new EventTarget(), { controller: {}, getRegistration: async () => undefined });
   Object.defineProperty(globalThis, 'navigator', { value: { serviceWorker }, configurable: true });
   let video = { paused: true, ended: false };
-  const document = Object.assign(new EventTarget(), { querySelector: () => video, querySelectorAll: () => (video ? [video] : []) });
+  const document = Object.assign(new EventTarget(), { activeElement: null, querySelector: () => video });
   Object.defineProperty(globalThis, 'document', { value: document, configurable: true });
   installServiceWorkerUpdates();
   serviceWorker.dispatchEvent(new Event('controllerchange'));
   t.mock.timers.tick(60_000);
   assert.equal(page.location.reloads, 0);
+  // Then a form is filled in: also when its field no longer has the focus.
   video = null;
+  const field = { tagName: 'INPUT', value: 'half a na', isConnected: true };
+  const typed = new Event('input');
+  Object.defineProperty(typed, 'target', { value: field });
+  document.dispatchEvent(typed);
+  t.mock.timers.tick(30_000);
+  field.value = '';
+  document.activeElement = field;
+  t.mock.timers.tick(30_000);
+  assert.equal(page.location.reloads, 0);
+  document.activeElement = null;
   t.mock.timers.tick(30_000);
   assert.equal(page.location.reloads, 1);
 });

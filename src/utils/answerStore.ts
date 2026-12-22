@@ -43,12 +43,21 @@ function open(version?: number): Promise<IDBDatabase | null> {
 
 /** Some browsers never answer an open (iOS 14): the app then goes on without it, and uses it if it comes. */
 const OPEN_LIMIT_MS = 2000;
+let opening = false;
+/** Signed out before it opened: emptied then. */
+let clearFirst = false;
 
 function db(): Promise<IDBDatabase | null> {
   if (!dbPromise) {
+    opening = true;
     const opened = open();
     dbPromise = Promise.race([opened, new Promise<null>((resolve) => setTimeout(() => resolve(null), OPEN_LIMIT_MS))]);
-    void opened.then((d) => { dbPromise = Promise.resolve(d); });
+    void opened.then((d) => {
+      opening = false;
+      dbPromise = Promise.resolve(d);
+      if (clearFirst) void clearAnswers();
+      clearFirst = false;
+    });
   }
   return dbPromise;
 }
@@ -98,5 +107,6 @@ async function trim(): Promise<void> {
 }
 
 export async function clearAnswers(): Promise<void> {
+  clearFirst = opening;
   await run('readwrite', (s) => { s.clear(); });
 }

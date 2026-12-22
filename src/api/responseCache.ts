@@ -51,6 +51,10 @@ function storedKeyOf(key: string): string | null {
 /** When the server itself last answered each path. */
 const answered = new Map<string, number>();
 export const answeredAt = (path: string): number => answered.get(path) ?? 0;
+/** An older server without this path has answered too. */
+const noteMissing = (path: string, error: unknown): void => {
+  if ((error as { response?: { status?: number } } | null)?.response?.status === 404) answered.set(path, Date.now());
+};
 
 function remember(key: string, data: unknown): void {
   store.delete(key);
@@ -108,7 +112,10 @@ function revalidate(path: string, config: RequestConfig | undefined, key: string
       window.dispatchEvent(new CustomEvent(ANSWERS_UPDATED, { detail: { path } }));
     })
     // Offline or failed: the stored copy stays, and the next use asks again.
-    .catch(() => { if (mine === life) store.delete(key); })
+    .catch((error) => {
+      noteMissing(path, error);
+      if (mine === life) store.delete(key);
+    })
     .finally(() => { if (mine === life) revalidating.delete(key); });
 }
 
@@ -133,7 +140,10 @@ export async function cachedGet<T>(path: string, config?: RequestConfig): Promis
       } catch { /* unreadable: ask the server */ }
     }
   }
-  const data = (await api.get<T>(path, config)).data;
+  const { data } = await api.get<T>(path, config).catch((error) => {
+    noteMissing(path, error);
+    throw error;
+  });
   if (data !== undefined && data !== null && mine === life) {
     answered.set(path, Date.now());
     remember(key, data);

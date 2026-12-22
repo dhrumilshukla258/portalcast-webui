@@ -14,6 +14,7 @@ import { clearUserProgress, getUserProgress } from '@/api/endpoints/user';
 import { progressViewer } from '@/api/progress';
 import { FAVORITES } from '@/copy';
 import { errorReason } from '@/utils/errorReason';
+import { profileChanged } from '@/utils/profileChanged';
 import type { ProgressRecord } from '@/api/types/user';
 import type { MediaItem, ContextType, EPG_List, ChannelGroup } from '@/types';
 import type { PaginatedResponse } from '@/api/types/channels';
@@ -225,8 +226,10 @@ export function useMediaLibrary(isDetailOpen: boolean = false) {
       if (!epgWindowUnsupportedRef.current) {
         const res = await getEPGWindow(EPG_WINDOW_HOURS, epgEtagRef.current);
         if (res.status === 'ok') {
+          // Empty: the server has no guide yet. What is shown stays, and it is asked again in a minute.
+          if (!Object.keys(res.body.data ?? {}).length) return;
           epgEtagRef.current = res.etag;
-          setEpgData(res.body.data ?? {});
+          setEpgData(res.body.data);
           epgLoadedAt.current = Date.now();
           return;
         }
@@ -237,7 +240,7 @@ export function useMediaLibrary(isDetailOpen: boolean = false) {
         epgWindowUnsupportedRef.current = true;
       }
       const response = await getEPG();
-      if (response.data?.data) {
+      if (Object.keys(response.data?.data ?? {}).length) {
         setEpgData(response.data.data);
         epgLoadedAt.current = Date.now();
       }
@@ -699,6 +702,10 @@ export function useMediaLibrary(isDetailOpen: boolean = false) {
   useEffect(() => {
     const handleConfigChange = async () => {
       channelList.reset();
+      // The old provider's guide does not stand for the new one's.
+      setEpgData({});
+      epgEtagRef.current = null;
+      epgLoadedAt.current = 0;
       setItems([]);
       setTotalItemsCount(0);
       
@@ -735,7 +742,7 @@ export function useMediaLibrary(isDetailOpen: boolean = false) {
     // The connection was gone (asleep, offline): the profile may have been switched meanwhile.
     const handleReconnected = async () => {
       const now = await getProviderKey().catch(() => null);
-      if (now && providerKey && now !== providerKey) window.dispatchEvent(new Event('config-changed'));
+      if (now && providerKey && now !== providerKey) profileChanged();
     };
 
     window.addEventListener('config-changed', handleConfigChange);
