@@ -314,6 +314,8 @@ export interface AdminOverview {
     missingLocal: number;
     failedJobs: { name: string; label: string; error: string | null }[];
     iptvOffline: boolean;
+    /** What holds the provider up, in plain words (servers whose Rust side asks it). */
+    providerNotes?: string[];
     /** Repeats or orphans the nightly integrity job could not repair (normally 0). */
     dataIssues?: number;
     catalogDifferences?: number;

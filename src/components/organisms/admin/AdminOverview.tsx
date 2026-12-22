@@ -51,6 +51,7 @@ const AdminOverview: React.FC<{ onOpen: (t: AdminTarget) => void }> = ({ onOpen 
   const n = data.needs;
   const needs: { text: string; target: AdminTarget; urgent?: boolean }[] = [];
   if (n.iptvOffline) needs.push({ text: 'IPTV provider is not answering', target: { section: 'iptv', page: 'provider' }, urgent: true });
+  for (const text of n.providerNotes ?? []) needs.push({ text, target: { section: 'iptv', page: 'provider' }, urgent: true });
   if (n.pendingUsers) needs.push({ text: `${plural(n.pendingUsers, 'user')} waiting for approval`, target: { section: 'people', page: 'users' } });
   if (n.brokenStreams) needs.push({ text: `${plural(n.brokenStreams, 'broken stream')}`, target: { section: 'iptv', page: 'broken' } });
   if (n.securityAlerts) needs.push({ text: `${plural(n.securityAlerts, 'security alert')} today`, target: { section: 'server', page: 'security' }, urgent: true });
@@ -60,7 +61,7 @@ const AdminOverview: React.FC<{ onOpen: (t: AdminTarget) => void }> = ({ onOpen 
   if (n.missingLocal) needs.push({ text: `${plural(n.missingLocal, 'local title')} missing from the NAS`, target: { section: 'content', page: 'libraries' } });
   if (n.unmatchedLocal) needs.push({ text: `${plural(n.unmatchedLocal, 'local title')} not matched`, target: { section: 'content', page: 'libraries' } });
 
-  const allGood = !n.iptvOffline && n.securityAlerts === 0 && n.failedJobs.length === 0 && !n.dataIssues && !n.catalogDifferences;
+  const allGood = !n.iptvOffline && !n.providerNotes?.length && n.securityAlerts === 0 && n.failedJobs.length === 0 && !n.dataIssues && !n.catalogDifferences;
   const t = data.today;
   const today = [
     t.activeUsers ? plural(t.activeUsers, 'person', 'people') + ' active' : null,
