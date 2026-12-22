@@ -65,8 +65,9 @@ class Time {
 
 /** One viewer's stored rows and the app's steps on them, for finished-episode.json. */
 class Viewer {
-  constructor(file, show, oldServer = false) {
+  constructor(file, show, { oldServer = false, clockAheadSec = {} } = {}) {
     this.oldServer = oldServer;
+    this.clockAheadSec = clockAheadSec;
     this.file = file;
     this.show = show;
     this.stored = new Map();
@@ -100,7 +101,9 @@ class Viewer {
     const after = JSON.parse(JSON.stringify(row));
     const before = this.stored.get(row.mediaId);
     if (before && !this.oldServer) {
-      if (!after.completed && (before.completed || before.meta.watched === true)) after.meta.watched = true;
+      const { itemId, playbackFileId, type } = before.meta;
+      const handedOver = type === 'series' && before.progress <= 2 && itemId === row.mediaId && !!playbackFileId && playbackFileId !== itemId;
+      if (!after.completed && (before.completed || before.meta.watched === true || handedOver)) after.meta.watched = true;
       const also = before.meta.alsoWatched ?? [];
       if (also.length > 0) after.meta.alsoWatched = [...new Set([...also, ...(after.meta.alsoWatched ?? [])])];
     }
@@ -150,6 +153,7 @@ class Viewer {
         }),
         write: alive(async (row) => {
           await this.request('put');
+          if (this.fail.status) throw Object.assign(new Error('turned away'), { response: { status: this.fail.status } });
           if (this.slow) {
             this.slow = false;
             await this.time.wait(5);
@@ -157,7 +161,6 @@ class Viewer {
           this.put(row);
         }),
         remove: alive(async (id) => this.stored.delete(id)),
-        refused: () => false,
         seasons: alive(async () => {
           await this.request('lookup');
           return this.show.seasons.map((x) => ({ id: x.id, name: '', season_number: x.number }));
@@ -203,7 +206,8 @@ class Viewer {
     const e = s.episode && this.episode(s.episode);
     const writer = this.writer(s.device);
     const at = (duration * s.percent) / 100;
-    const save = () => writer.save(e.file, at, (known) => playingRows(this.playing(e), at, duration, this.time.now, known));
+    const deviceTime = () => this.time.now + (this.clockAheadSec[s.device ?? 'a'] ?? 0) * 1000;
+    const save = () => writer.save(e.file, at, (known) => playingRows(this.playing(e), at, duration, deviceTime(), known));
     if (s.do === 'watch') {
       writer.stop();
       await writer.start(e.file, s.chosen);
@@ -211,7 +215,7 @@ class Viewer {
     } else if (s.do === 'on') {
       save();
     } else if (s.do === 'finish') {
-      void writer.finish(e.file, (known) => finishedRows(this.playing(e), duration, this.time.now, known), {
+      void writer.finish(e.file, (known) => finishedRows(this.playing(e), duration, deviceTime(), known), {
         seriesId: this.show.id, loaded: this.listed(e.seasonId).slice(0, 2), category: '*',
       });
     } else if (s.do === 'together') {
@@ -220,7 +224,11 @@ class Viewer {
     } else if (s.do === 'lookUp') {
       void writer.lookUpNext(this.show.id);
     } else if (s.do === 'restart') {
-      void writer.resume();
+      writer.resume();
+    } else if (s.do === 'expired' || s.do === 'signOut') {
+      // As endProgress (src/api/progress.ts).
+      if (s.do === 'signOut') this.kept.delete(s.device ?? 'a');
+      writer.forget();
     } else if (s.do === 'old') {
       this.fill(this.file.oldRows[s.rows], { ep: e, next: s.next && this.episode(s.next) }).forEach((r) => this.put(r));
     } else if (s.do === 'write') {
@@ -233,6 +241,14 @@ class Viewer {
         if (!r.completed && ids.includes(id)) this.put({ ...r, completed: true });
       }
       this.put({ mediaId: `watched:${id}`, progress: 0, completed: true, meta: { catalogId: id, type: 'series', title: this.show.title, markedWatched: true } });
+    } else if (s.do === 'notWatched') {
+      // DELETE /api/user/watched/<id> (mark_not_watched).
+      const id = `series_${this.show.id}`;
+      this.stored.delete(`watched:${id}`);
+      for (const r of Array.from(this.stored.values())) {
+        const ids = r.meta.catalogId ? [r.meta.catalogId] : [`series_${r.mediaId}`];
+        if (ids.includes(id) || (r.meta.type === 'series' && r.meta.mediaId === this.show.id)) this.stored.delete(r.mediaId);
+      }
     } else if (s.do === 'remove') {
       const card = continueItemsOf(this.rows())[0];
       void writer.removeCard(card.cw_row_id);
@@ -247,7 +263,7 @@ test('a finished episode keeps its mark and the show goes on with the next one, 
   for (const c of file.cases) {
     for (const show of file.shows.filter((x) => (c.shows ? c.shows.includes(x.id) : !x.only))) {
       const name = `${c.name} (${show.title})`;
-      const viewer = new Viewer(file, show, c.oldServer);
+      const viewer = new Viewer(file, show, c);
       for (const s of c.steps) await viewer.step(s);
       const rows = viewer.rows();
 

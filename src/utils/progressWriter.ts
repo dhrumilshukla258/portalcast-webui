@@ -14,15 +14,20 @@ export interface ProgressServer {
   /** `closing`: the page goes away, the request must outlive it. */
   write: (row: ProgressWrite, closing?: boolean) => Promise<unknown>;
   remove: (mediaId: string) => Promise<unknown>;
-  /** The server will never take this row (not an outage). */
-  refused: (error: unknown) => boolean;
   seasons: (seriesId: string, category: string) => Promise<MediaItem[]>;
   page: (seriesId: string, seasonId: string, page: number, category: string) => Promise<EpisodePage>;
   /** Rows kept on this device until they are stored: this viewer's. */
-  kept: () => ProgressWrite[];
-  keep: (rows: ProgressWrite[]) => void;
+  kept: () => Unsent[];
+  keep: (rows: Unsent[]) => void;
   wait: (ms: number) => Promise<void>;
+  /** The server's time: what `updatedAt` is compared with. */
   now: () => number;
+}
+
+/** A row not stored yet, and when it was written (server time). */
+export interface Unsent {
+  row: ProgressWrite;
+  at: number;
 }
 
 export type NextLookup = { state: 'next'; row: ProgressRecord } | { state: 'finished'; row?: undefined } | { state: 'unknown'; row?: undefined };
@@ -32,6 +37,10 @@ const RETRY_MS = [1000, 3000, 10_000, 30_000];
 export const START_WAIT_MS = 5000;
 /** Rows kept on the device at most, the newest. */
 const MAX_KEPT = 50;
+
+/** The server will never take this row. Any other answer, also a gateway's 403 or 404, is an outage. */
+const isRefusal = (error: unknown): boolean =>
+  [400, 413, 422].includes((error as { response?: { status?: number } } | null)?.response?.status ?? 0);
 
 interface Playback {
   file: string;
@@ -46,15 +55,15 @@ interface Playback {
 
 /**
  * Writes the viewer's progress (what the rows say: showProgress.ts). Rows go out one at a time, the
- * newest of each only, so a save never lands after the finish that followed it; what ends an episode
- * is tried until it is stored, also after a restart. The TV app's DefaultProgressReporter does the
+ * newest of each only, so a save never lands after the finish that followed it, and are tried until
+ * they are stored, also after a restart; what another device wrote meanwhile wins. The TV app's DefaultProgressReporter does the
  * same; both run tests/shared-cases/finished-episode.json.
  */
 export function createProgressWriter(server: ProgressServer) {
-  /** Not stored yet, by id. `sure`: must not be lost. */
-  let outbox = new Map<string, { row: ProgressWrite; sure: boolean }>();
-  /** Kept from the last run, not in the outbox yet. */
-  let held: ProgressWrite[] = [];
+  /** Not stored yet, by id. */
+  let outbox = new Map<string, Unsent>();
+  /** Another device may have written since these were: compared with the server before they go out. */
+  let stale = false;
   let sending = false;
   let waiting: ((stored: boolean) => void)[] = [];
   let playback: Playback | null = null;
@@ -62,47 +71,64 @@ export function createProgressWriter(server: ProgressServer) {
   const asked = new Map<string, number>();
   let turn = 0;
 
-  const keep = () => {
-    const rows = held.slice();
-    outbox.forEach((x) => { if (x.sure) rows.push(x.row); });
-    server.keep(rows.slice(-MAX_KEPT));
-  };
+  const keep = () => server.keep(Array.from(outbox.values()).slice(-MAX_KEPT));
   const tell = (stored: boolean) => {
     const all = waiting;
     waiting = [];
     all.forEach((f) => f(stored));
   };
 
+  /** One attempt; false: the server cannot be reached now. */
+  const sendOne = async (): Promise<boolean> => {
+    if (stale) {
+      const now = await server.stored().catch(() => null);
+      if (!now) return false;
+      stale = false;
+      if (outbox.size === 0) return true;
+      outbox.forEach((x, id) => {
+        const row = keptRow(x, now);
+        if (row) outbox.set(id, { row, at: x.at });
+        else outbox.delete(id);
+      });
+      keep();
+      return true;
+    }
+    const [id, next] = Array.from(outbox)[0];
+    const done = await server.write(next.row).then(() => true, isRefusal);
+    if (done) {
+      // Unless a newer one took its place.
+      if (outbox.get(id) === next && outbox.delete(id)) keep();
+      return true;
+    }
+    stale = true;
+    // One the server fails on must not hold up other titles: its show's rows go last, in their order.
+    const show = String(next.row.meta.mediaId);
+    Array.from(outbox).forEach(([key, x]) => {
+      if (String(x.row.meta.mediaId) === show) { outbox.delete(key); outbox.set(key, x); }
+    });
+    return false;
+  };
+
   const send = async () => {
     if (sending) return;
     sending = true;
     for (let failures = 0; outbox.size > 0; ) {
-      const [id, next] = Array.from(outbox)[0];
-      const done = await server.write(next.row).then(() => true, server.refused);
-      if (!done && next.sure) {
-        tell(false);
-        await server.wait(RETRY_MS[Math.min(failures, RETRY_MS.length - 1)]);
-        failures += 1;
-        continue;
-      }
-      failures = 0;
-      // Unless a newer one took its place. A plain save that failed: the next one makes up for it.
-      if (outbox.get(id) === next) {
-        outbox.delete(id);
-        if (next.sure) keep();
-      }
+      if (await sendOne()) continue;
+      tell(false);
+      await server.wait(RETRY_MS[Math.min(failures, RETRY_MS.length - 1)]);
+      failures += 1;
     }
     sending = false;
     tell(true);
   };
 
-  const put = (rows: ProgressWrite[], sure: boolean) => {
+  const put = (rows: ProgressWrite[]) => {
     for (const row of rows) {
       const old = outbox.get(row.mediaId);
       asked.set(row.mediaId, (turn += 1));
-      outbox.set(row.mediaId, { row: old ? keepMarks(old.row, row) : row, sure: sure || !!old?.sure });
+      outbox.set(row.mediaId, { row: old ? keepMarks(old.row, row) : row, at: server.now() });
     }
-    if (rows.some((r) => outbox.get(r.mediaId)?.sure)) keep();
+    keep();
     void send();
   };
 
@@ -132,7 +158,7 @@ export function createProgressWriter(server: ProgressServer) {
     // Something else of this show was saved meanwhile: that is newer.
     if (next === undefined || (asked.get(ep.seriesId) ?? 0) > since) return { state: 'unknown' };
     const showRow = showRowAfter(ep, Number(row.meta.duration) || row.progress, next, server.now(), rows);
-    put([showRow], true);
+    put([showRow]);
     return next ? { state: 'next', row: showRow } : { state: 'finished' };
   };
 
@@ -173,7 +199,7 @@ export function createProgressWriter(server: ProgressServer) {
     save: (file: string, position: number, rowsOf: (known: ProgressRecord[]) => ProgressWrite[]): void => {
       if (playback?.file !== file || !playback.known || position < playback.place) return;
       playback.place = 0;
-      put(rowsOf(playback.rows), false);
+      put(rowsOf(playback.rows));
     },
 
     /** Watched to its end. `show`: what to look up the next episode with. */
@@ -182,7 +208,7 @@ export function createProgressWriter(server: ProgressServer) {
       rowsOf: (known: ProgressRecord[]) => ProgressWrite[],
       show?: { seriesId: string; loaded: MediaItem[]; category: string },
     ): Promise<void> => {
-      put(rowsOf(playback?.file === file ? playback.rows : []), true);
+      put(rowsOf(playback?.file === file ? playback.rows : []));
       if (!show) return;
       const since = turn;
       // However long that takes; the show stays at this episode until then.
@@ -203,35 +229,20 @@ export function createProgressWriter(server: ProgressServer) {
       for (const row of write) await server.write(row);
     },
 
-    /** The page is closing: what is not stored goes out at once. What must not be lost stays kept. */
-    flush: (): void => {
-      outbox.forEach((x) => void server.write(x.row, true).catch(() => {}));
-      outbox.forEach((x, id) => { if (!x.sure) outbox.delete(id); });
-    },
+    /** The page is closing: what is not stored goes out at once, and stays kept until it is known to be. */
+    flush: (): void => outbox.forEach((x) => void server.write(x.row, true).catch(() => {})),
 
     /** The app starts for a viewer: what the last run could not store. */
-    resume: async (): Promise<void> => {
-      outbox = new Map();
-      const rows = (held = server.kept());
-      for (let i = 0; held === rows && rows.length > 0; i += 1) {
-        const now = await server.stored().catch(() => null);
-        if (held !== rows) return;
-        if (now) {
-          held = [];
-          put(rows.map((row) => keptRow(row, now)).filter((row): row is ProgressWrite => !!row), true);
-          keep();
-          return;
-        }
-        await server.wait(RETRY_MS[Math.min(i, RETRY_MS.length - 1)]);
-      }
+    resume: (): void => {
+      outbox = new Map(server.kept().map((x): [string, Unsent] => [x.row.mediaId, x]));
+      stale = outbox.size > 0;
+      void send();
     },
 
-    /** Signed out: nothing of this viewer is sent any more. */
+    /** The session ended: nothing is sent any more. What is kept on the device stays. */
     forget: (): void => {
       outbox = new Map();
-      held = [];
       playback = null;
-      server.keep([]);
     },
   };
 }

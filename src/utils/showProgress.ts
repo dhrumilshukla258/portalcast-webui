@@ -398,13 +398,13 @@ export function keepMarks(before: ProgressWrite, after: ProgressWrite): Progress
 }
 
 /**
- * What to send for a row this device could not store when it was written: the row itself, or, when
+ * What to send for a row this device could not store at `at` (server time): the row itself, or, when
  * another device wrote a newer one since, that one with this one's marks; null when it has them.
  */
-export function keptRow(kept: ProgressWrite, stored: ProgressRecord[]): ProgressWrite | null {
-  const now = stored.find((r) => r.mediaId === kept.mediaId && !metaOf(r).mirrorOf);
-  if (!now || activityAt(now) <= (Number(kept.meta.timestamp) || 0)) return kept;
-  const merged = keepMarks(kept, { mediaId: now.mediaId, progress: now.progress, completed: now.completed, meta: metaOf(now) });
+export function keptRow({ row, at }: { row: ProgressWrite; at: number }, stored: ProgressRecord[]): ProgressWrite | null {
+  const now = stored.find((r) => r.mediaId === row.mediaId && !metaOf(r).mirrorOf);
+  if (!now || activityAt(now) <= at) return row;
+  const merged = keepMarks(row, { mediaId: now.mediaId, progress: now.progress, completed: now.completed, meta: metaOf(now) });
   const same = merged.meta.watched === metaOf(now).watched && alsoWatchedOf(merged).length === alsoWatchedOf(now).length;
   return same ? null : merged;
 }

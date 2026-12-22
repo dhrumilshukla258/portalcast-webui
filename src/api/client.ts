@@ -143,7 +143,7 @@ async function request<T = unknown>(
 
   const token = platformAdapter.storage.get('auth_token');
   let response = await makeRequest(token);
-  headerListeners.forEach((l) => l(response.headers));
+  headerListeners.forEach((l) => l(response.headers, path));
 
   if (response.status === 401) {
     // If the request was actually an auth request, don't try to refresh
@@ -228,7 +228,7 @@ export function setVersionSource(source: VersionSource): void {
 
 // Listeners told about every answer's headers (utils/iptvHealth.ts reads X-IPTV from them,
 // so the IPTV status needs no polling while the app is in use).
-type HeaderListener = (headers: Headers) => void;
+type HeaderListener = (headers: Headers, path: string) => void;
 const headerListeners = new Set<HeaderListener>();
 export function onApiHeaders(listener: HeaderListener): () => void {
   headerListeners.add(listener);

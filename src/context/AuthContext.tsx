@@ -1,4 +1,4 @@
-import { progressWriter } from '@/api/progress';
+import { endProgress } from '@/api/progress';
 import { clearSnapshots } from '@/utils/startSnapshot';
 import React, {
   createContext,
@@ -190,7 +190,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     authStorage.set('auth_user', JSON.stringify(userData));
   }, []);
 
-  const logout = useCallback(() => {
+  const endSession = useCallback((signedOut: boolean) => {
     setToken(null);
     setRefreshToken(null);
     setUser(null);
@@ -204,11 +204,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     authStorage.remove('auth_user');
     clearResponseCache();
     // The saved Home and progress of this user go too (utils/startSnapshot.ts).
-    progressWriter.forget();
+    endProgress(signedOut);
     clearSnapshots();
 
     window.location.hash = '/home';
   }, []);
+  const logout = useCallback(() => endSession(true), [endSession]);
 
   const updatePreferences = useCallback(async (newPrefs: Partial<User['preferences']>) => {
     if (!token || !user) return {};
@@ -246,14 +247,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
   // Listen to token expiry event from API client
   useEffect(() => {
-    const handleAuthExpired = () => {
-      logout();
-    };
+    const handleAuthExpired = () => endSession(false);
     window.addEventListener('auth-expired', handleAuthExpired);
     return () => {
       window.removeEventListener('auth-expired', handleAuthExpired);
     };
-  }, [logout]);
+  }, [endSession]);
 
   // Memoized so consumers only re-render when a value they actually read
   // changes — AuthProvider wraps the whole app, so an unmemoized literal

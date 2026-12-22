@@ -30,11 +30,16 @@ export function saveSnapshot(userId: number | string | undefined, key: string, v
   }
 }
 
+/** Progress the server does not have yet (src/api/progress.ts): it outlives an expired session. */
+const UNSENT = 'unsent-progress';
+export const readUnsent = <T>(userId: number | string | undefined): T[] => readSnapshot<T[]>(userId, UNSENT) ?? [];
+export const saveUnsent = (userId: number | string | undefined, rows: unknown[]): void => saveSnapshot(userId, UNSENT, rows);
+
 export function clearSnapshots(): void {
   try {
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const k = localStorage.key(i);
-      if (k?.startsWith(PREFIX)) localStorage.removeItem(k);
+      if (k?.startsWith(PREFIX) && !k.endsWith(`:${UNSENT}`)) localStorage.removeItem(k);
     }
   } catch {
     // nothing to clear
