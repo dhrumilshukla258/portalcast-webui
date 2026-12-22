@@ -16,7 +16,7 @@ There is no axios. `request()` wraps the global `fetch`. `api.get/post/put/delet
 
 ## Token refresh
 
-On a 401 for a non-`/auth/` request, `performTokenRefresh()` posts `/auth/refresh` with the stored refresh token. A module-level `isRefreshing` flag and `refreshQueue` make it single-flight: concurrent 401s queue behind the first refresh and retry once with the new token. Without it, parallel refreshes could invalidate a rotating refresh token. The new token is announced with the `window` event `auth-refreshed`; `AuthContext` takes it over.
+On a 401 for a non-`/auth/` request, `performTokenRefresh()` posts `/auth/refresh` with the stored refresh token (rules in `tokenRefresh.ts`); requests that get a 401 meanwhile wait for it and retry once. Tabs share the stored tokens: one tab asks at a time (`navigator.locks`, where the browser has it), a token another tab got is used without asking, and nothing is stored when the refresh token changed or went while asking. Without locks two tabs may send the same token; the server answers the one just rotated again for 30 s. The new token is announced with the `window` event `auth-refreshed`; `AuthContext` takes it over.
 
 `request()` and `authFetch()` each hold their own copy of the retry logic and share the refresh state. A fix in one needs a check of the other.
 
@@ -24,7 +24,7 @@ On a 401 for a non-`/auth/` request, `performTokenRefresh()` posts `/auth/refres
 
 ## `auth-expired` event
 
-When refresh fails, `client.ts` removes `auth_token`, `refresh_token` and `auth_user` and dispatches `window` event `auth-expired`. `AuthContext.tsx` is the only listener and logs out (see `skill-auth.md`). A DOM event is used because `client.ts` has no router or React context.
+When the server refuses the refresh token (400 or 401; anything else is an outage and only fails the request), `client.ts` removes `auth_token`, `refresh_token` and `auth_user` and dispatches `window` event `auth-expired`. `AuthContext.tsx` is the only listener and logs out (see `skill-auth.md`). A DOM event is used because `client.ts` has no router or React context.
 
 ## Platform adapter
 

@@ -1,5 +1,6 @@
 import { getBaseUrl, URL_PATHS } from '@/api/config';
 import { webPlatformAdapter, type PlatformAdapter } from '@/api/platform';
+import { refreshTokens, type Refreshed } from '@/api/tokenRefresh';
 
 // The active platform adapter used for token storage. Defaults to the web
 // adapter (localStorage-backed) so existing behavior is unchanged; a native
@@ -14,17 +15,7 @@ export interface ApiResponse<T = unknown> {
   data: T;
 }
 
-let isRefreshing = false;
-/** Requests waiting for the refresh under way; told null when it failed. */
-let refreshQueue: Array<(token: string | null) => void> = [];
 const REFRESH_TIMEOUT_MS = 15_000;
-
-function endRefresh(token: string | null): void {
-  isRefreshing = false;
-  const waiting = refreshQueue;
-  refreshQueue = [];
-  waiting.forEach((cb) => cb(token));
-}
 
 /** `run`, ended after `ms`: its request is aborted and the promise rejects, whatever it waits for. */
 function within<T>(ms: number, outer: AbortSignal | undefined, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
@@ -48,39 +39,51 @@ function within<T>(ms: number, outer: AbortSignal | undefined, run: (signal: Abo
   });
 }
 
-async function performTokenRefresh(): Promise<string | null> {
-  const refreshToken = platformAdapter.storage.get('refresh_token');
-  if (!refreshToken) return null;
+/** One tab at a time where the browser can (not Chromium 68, iOS 12 or plain http). */
+async function oneTabAtATime(signal: AbortSignal, run: () => Promise<Refreshed>): Promise<Refreshed> {
+  if (!('locks' in navigator)) return run();
+  return navigator.locks.request('portalcast-token-refresh', { signal }, run);
+}
 
-  try {
-    const data = await within(REFRESH_TIMEOUT_MS, undefined, async (signal) => {
-      const response = await fetch(`${getBaseUrl()}/auth/refresh`, {
-        method: 'POST',
-        signal,
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ refreshToken }),
-      });
+async function performTokenRefresh(used: string | null): Promise<Refreshed> {
+  const { storage } = platformAdapter;
+  const result = await within(REFRESH_TIMEOUT_MS, undefined, (signal) =>
+    oneTabAtATime(signal, () =>
+      refreshTokens(used, storage, async (refreshToken) => {
+        const response = await fetch(`${getBaseUrl()}/auth/refresh`, {
+          method: 'POST',
+          signal,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ refreshToken }),
+        });
+        return { status: response.status, data: response.ok ? await response.json() : undefined };
+      })
+    )
+  ).catch((): Refreshed => ({ token: null, ended: false }));
 
-      if (!response.ok) {
-        throw new Error('Refresh token request failed');
-      }
-
-      return response.json();
-    });
-    if (data.accessToken) {
-      platformAdapter.storage.set('auth_token', data.accessToken);
-      if (data.refreshToken) {
-        platformAdapter.storage.set('refresh_token', data.refreshToken);
-      }
-      window.dispatchEvent(new Event('auth-refreshed'));
-      return data.accessToken;
-    }
-  } catch (error) {
-    console.error('Error during token refresh:', error);
+  if (result.token !== null) {
+    window.dispatchEvent(new Event('auth-refreshed'));
+  } else if (result.ended) {
+    storage.remove('auth_token');
+    storage.remove('refresh_token');
+    storage.remove('auth_user');
+    window.dispatchEvent(new Event('auth-expired'));
+  } else {
+    console.error('The session could not be refreshed now');
   }
-  return null;
+  return result;
+}
+
+let refreshing: Promise<Refreshed> | null = null;
+/** Requests that got a 401 meanwhile wait for the refresh under way. */
+function refreshOnce(used: string | null): Promise<Refreshed> {
+  if (!refreshing) {
+    refreshing = performTokenRefresh(used).then((result) => {
+      refreshing = null;
+      return result;
+    });
+  }
+  return refreshing;
 }
 
 export interface RequestConfig {
@@ -162,39 +165,12 @@ async function request<T = unknown>(
       throw err;
     }
 
-    if (isRefreshing) {
-      // Queue this request until refresh is done
-      return new Promise<ApiResponse<T>>((resolve, reject) => {
-        refreshQueue.push((newToken) => {
-          if (!newToken) return reject(new Error('Session expired'));
-          makeRequest(newToken)
-            .then(async (retryRes) => {
-              if (!retryRes.ok) {
-                reject(new Error(`Retry failed: ${retryRes.status}`));
-              } else {
-                resolve({ data: await retryRes.json() });
-              }
-            })
-            .catch(reject);
-        });
-      });
+    const refreshed = await refreshOnce(token);
+    if (refreshed.token === null) {
+      throw new Error(refreshed.ended ? 'Session expired' : 'The session could not be refreshed now');
     }
-
-    isRefreshing = true;
-    const newAccessToken = await performTokenRefresh();
-    endRefresh(newAccessToken);
-
-    if (newAccessToken) {
-      // Retry the current request
-      response = await makeRequest(newAccessToken);
-    } else {
-      // Refresh failed, logout
-      platformAdapter.storage.remove('auth_token');
-      platformAdapter.storage.remove('refresh_token');
-      platformAdapter.storage.remove('auth_user');
-      window.dispatchEvent(new Event('auth-expired'));
-      throw new Error('Session expired');
-    }
+    // Retry the current request
+    response = await makeRequest(refreshed.token);
   }
 
   if (!response.ok) {
@@ -286,27 +262,8 @@ export async function authFetch(
   let response = await makeRequest(token);
 
   if (response.status === 401 && !url.includes('/auth/')) {
-    if (isRefreshing) {
-      return new Promise<Response>((resolve, reject) => {
-        refreshQueue.push((newToken) => {
-          if (!newToken) return reject(new Error('Session expired'));
-          makeRequest(newToken).then(resolve).catch(reject);
-        });
-      });
-    }
-
-    isRefreshing = true;
-    const newAccessToken = await performTokenRefresh();
-    endRefresh(newAccessToken);
-
-    if (newAccessToken) {
-      response = await makeRequest(newAccessToken);
-    } else {
-      platformAdapter.storage.remove('auth_token');
-      platformAdapter.storage.remove('refresh_token');
-      platformAdapter.storage.remove('auth_user');
-      window.dispatchEvent(new Event('auth-expired'));
-    }
+    const refreshed = await refreshOnce(token);
+    if (refreshed.token !== null) response = await makeRequest(refreshed.token);
   }
 
   return response;
