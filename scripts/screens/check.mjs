@@ -453,14 +453,15 @@ const SESSIONS = {
     await p.open(false);
     const tv = p.v.tv;
     await screen(p, 'signin', () => p.go('#/login'), tv ? `__t.text(${JSON.stringify(DEVICE_CODE)})` : `__t.has({sel:'input[type="email"]'})`,
-      tv ? [{ name: 'authorization code (the card must fit, no scrolling)', spec: { text: DEVICE_CODE, has: true }, full: true }] : [{ name: 'e-mail field', spec: { sel: 'input[type="email"]' } }, { name: 'password field', spec: { sel: 'input[type="password"]' } }, { name: 'submit button', spec: { sel: 'button[type="submit"]' } }],
+      tv ? [{ name: 'authorization code (the card must fit, no scrolling)', spec: { sel: 'div,span,p,code', text: DEVICE_CODE }, full: true }] : [{ name: 'e-mail field', spec: { sel: 'input[type="email"]' } }, { name: 'password field', spec: { sel: 'input[type="password"]' } }, { name: 'submit button', spec: { sel: 'button[type="submit"]' } }],
       { noFocus: true });
   },
   browse: async (p) => {
     await p.open(true);
     await screen(p, 'home', () => p.go('#/'), HOME_SIGN, [NAV, { name: 'a poster', spec: { sel: '[data-focusable]', text: SIGNS.movie, has: true }, notTv: true }]);
     await screen(p, 'movies', async () => { await toHome(p); await p.click('Movies', 'Movies'); }, chipOn('Movies'), [NAV]);
-    await screen(p, 'film', async () => { await p.clickCard(SIGNS.movie); }, `__t.text(${JSON.stringify(SIGNS.movieStory)})`,
+    // The story is on the TV's start page too: there the cast says that the film's page is open.
+    await screen(p, 'film', async () => { await p.clickCard(SIGNS.movie); }, p.v.tv ? `__t.text('Cast & crew')` : `__t.text(${JSON.stringify(SIGNS.movieStory)})`,
       [{ name: 'Back button', spec: BACK, full: true, notTv: true }, { name: 'Play button', spec: playLabel(p) }]);
     await screen(p, 'series', async () => { await toHome(p); await p.click('Series', 'Series'); await p.clickCard(SIGNS.series); },
       `__t.text(${JSON.stringify(SIGNS.episode)}) && __t.text('Season 1')`, [{ name: 'Back button', spec: BACK, full: true, notTv: true }, { name: 'Season 1 tab', spec: 'Season 1', has: true }]);
