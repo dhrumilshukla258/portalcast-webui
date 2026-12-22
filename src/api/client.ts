@@ -74,6 +74,7 @@ async function performTokenRefresh(): Promise<string | null> {
       if (data.refreshToken) {
         platformAdapter.storage.set('refresh_token', data.refreshToken);
       }
+      window.dispatchEvent(new Event('auth-refreshed'));
       return data.accessToken;
     }
   } catch (error) {

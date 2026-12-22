@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { v4 as uuidv4 } from 'uuid';
 import { URL_PATHS } from '@/api/config';
+import { webPlatformAdapter } from '@/api/platform';
 import { isTvApp } from '@/utils/helpers';
 import { SocketContext } from '@/context/useSocket';
 import type { Device } from '@/context/SocketContextTypes';
@@ -127,13 +128,19 @@ export const SocketProvider: React.FC<{ children: ReactNode }> = ({
     });
   }, [socket, isConnected, user?.name, user?.email, isReceiver]);
 
+  const joinedAs = useRef<string | undefined>(undefined);
   // Joins this user's server-side room (see join_user_room in
   // SocketService.ts) so a preferences save on another of this user's
   // devices pushes here instantly instead of waiting for the next
   // focus/visibility refetch in AuthContext.
   useEffect(() => {
     if (!socket || !isConnected || !token) return;
-    socket.emit('join_user_room', { token });
+    // The newest one: another tab may have refreshed it.
+    socket.emit('join_user_room', { token: webPlatformAdapter.storage.get('auth_token') || token });
+    // Connected again: the token may have expired meanwhile. This request refreshes it, which joins
+    // again, and brings the preferences changed while the connection was gone.
+    if (joinedAs.current && joinedAs.current !== socket.id) void refreshProfile();
+    joinedAs.current = socket.id;
 
     const handlePreferencesChanged = () => {
       refreshProfile();

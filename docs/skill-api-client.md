@@ -16,7 +16,7 @@ There is no axios. `request()` wraps the global `fetch`. `api.get/post/put/delet
 
 ## Token refresh
 
-On a 401 for a non-`/auth/` request, `performTokenRefresh()` posts `/auth/refresh` with the stored refresh token. A module-level `isRefreshing` flag and `refreshQueue` make it single-flight: concurrent 401s queue behind the first refresh and retry once with the new token. Without it, parallel refreshes could invalidate a rotating refresh token.
+On a 401 for a non-`/auth/` request, `performTokenRefresh()` posts `/auth/refresh` with the stored refresh token. A module-level `isRefreshing` flag and `refreshQueue` make it single-flight: concurrent 401s queue behind the first refresh and retry once with the new token. Without it, parallel refreshes could invalidate a rotating refresh token. The new token is announced with the `window` event `auth-refreshed`; `AuthContext` takes it over.
 
 `request()` and `authFetch()` each hold their own copy of the retry logic and share the refresh state. A fix in one needs a check of the other.
 

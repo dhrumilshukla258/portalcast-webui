@@ -25,7 +25,7 @@ So a device first shows a generic name, then its user name. The server must trea
 
 ## User room
 
-When connected with a token, the provider emits `join_user_room` with it. On `preferences_changed` it calls `refreshProfile()`, so a preference saved on one device reaches the user's other devices.
+When connected with a token, the provider emits `join_user_room` with the newest one, and again after each refresh (`auth-refreshed`). Connected again after a break it also calls `refreshProfile()`, which refreshes an expired token. On `preferences_changed` it calls `refreshProfile()`, so a preference saved on one device reaches the user's other devices.
 
 ## Sender: `castTo` and `handleCast`
 

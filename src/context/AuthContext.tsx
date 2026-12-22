@@ -109,17 +109,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   const refreshProfile = useCallback(async () => {
     if (!token) return;
     try {
-      const since = preferenceChanger.turn();
       const profile = await getUserProfile();
       if (profile) {
         setUser(profile);
-        preferenceChanger.seen(profile.preferences || {}, since);
         authStorage.set('auth_user', JSON.stringify(profile));
       }
     } catch (error) {
       console.error('Failed to refresh user profile:', error);
     }
-  }, [token, preferenceChanger]);
+  }, [token]);
 
   useEffect(() => {
     const initializeAuth = async () => {
@@ -243,7 +241,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   const updatePreferences = useCallback(async (newPrefs: Partial<User['preferences']>) => {
     if (!token || !user) return {};
     try {
-      const since = preferenceChanger.turn();
       const data = await updateUserPreferences(newPrefs);
       if (data?.preferences) {
         const updatedUser = {
@@ -251,7 +248,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
           preferences: data.preferences,
         };
         setUser(updatedUser);
-        preferenceChanger.seen(data.preferences, since);
         authStorage.set('auth_user', JSON.stringify(updatedUser));
         return data.preferences;
       }
@@ -259,7 +255,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       console.error('Failed to sync preferences:', error);
     }
     return user?.preferences || {};
-  }, [token, user, preferenceChanger]);
+  }, [token, user]);
 
   const syncProgress = useCallback(async (
     mediaId: string,
@@ -296,6 +292,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
   }, [user, preferenceChanger]);
+
+  // The API client got a new token (the socket joins with it).
+  useEffect(() => {
+    const onRefreshed = () => {
+      // Not after signing out meanwhile.
+      setToken((old) => old && authStorage.get('auth_token'));
+      setRefreshToken((old) => old && authStorage.get('refresh_token'));
+    };
+    window.addEventListener('auth-refreshed', onRefreshed);
+    return () => window.removeEventListener('auth-refreshed', onRefreshed);
+  }, []);
 
   // Listen to token expiry event from API client
   useEffect(() => {
