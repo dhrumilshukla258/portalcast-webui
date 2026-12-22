@@ -286,6 +286,7 @@ class Page {
     this.run = run; this.v = variant; this.session = session;
     this.cur = '(start)'; this.problems = []; this.ctx = {}; this.held = new Map();
     this.sentUnknown = new Set();
+    this.reqLog = []; // the last requests, for a failed flow's words
   }
   problem(msg) {
     const key = `${this.cur}|${msg}`;
@@ -340,6 +341,8 @@ class Page {
         this.problem(`outside request blocked: ${request.method} ${url.origin}${url.pathname}`);
         return void (await c.send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' }).catch(() => {}));
       }
+      this.reqLog.push(`${request.method} ${url.pathname}${url.search.slice(0, 40)}`);
+      if (this.reqLog.length > 10) this.reqLog.shift();
       const query = Object.fromEntries(url.searchParams);
       const hdr = (n) => Object.entries(request.headers || {}).find(([k]) => k.toLowerCase() === n)?.[1];
       let body = request.postData;
@@ -541,7 +544,10 @@ async function flow(p, name, run) {
   p.cur = name;
   const t0 = Date.now();
   const before = p.problems.length;
-  try { await run(); } catch (e) { p.problem(e.message); }
+  try { await run(); } catch (e) {
+    const toasts = await p.ev(`[].slice.call(document.querySelectorAll('.Toastify__toast')).map(function(t){return t.innerText.replace(/\\s+/g,' ').slice(0,60);}).join(' / ')`).catch(() => '');
+    p.problem(`${e.message} | video: ${await videoState(p)} | toasts: ${toasts || 'none'} | last requests: ${p.reqLog.join(' ; ')}`);
+  }
   try { await p.shot(name); } catch (e) { p.problem(`no picture: ${e.message}`); }
   p.results.push({ screen: name, ms: Date.now() - t0, problems: p.problems.slice(before).filter((x) => x.screen === name).map((x) => x.msg) });
 }
@@ -649,12 +655,11 @@ const FLOW_SESSIONS = {
       await waitVideo(p, S, 'the film plays', VIDEO_PLAYING, 10000);
       await waitNode(() => p.held.has('media'), 10000, 'the player asked for more of the film');
       await waitVideo(p, S, '3 s played', `${VIDEO}.currentTime >= 3`, 8000);
-      // Jump past what the first link gave (30 s): the player asks for that part, the server holds it.
-      const first = p.held.get('media');
-      await p.ev(`${VIDEO}.currentTime = 40`);
-      await waitNode(() => p.held.get('media') !== first, 8000, 'the player asked for the part at 40 s');
-      const at = 40;
+      // Jump past what the first link gave (30 s): the player needs the rest, which the server holds.
+      // (Chrome keeps waiting on the request it has under way for a part this near, so that one is refused.)
       const refuse = p.held.get('media'); p.held.delete('media');
+      await p.ev(`${VIDEO}.currentTime = 40`);
+      const at = 40;
       await refuse({ status: 403, type: 'text/plain', body: 'link refused' });
       await waitNode(() => S.proxy.some((x) => x.t === 'demo-media-2'), 8000, 'the film was asked for with a new link');
       await p.waitFor(`the film goes on at ${at} s`, `(function(){var v=${VIDEO};return !!v&&!v.error&&v.currentTime>=${at - 1};})()`, 3500);
