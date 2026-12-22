@@ -1,4 +1,4 @@
-import { api } from '@/api/client';
+import { api, keepTokens } from '@/api/client';
 import type {
   Config,
   UserRecord,
@@ -70,8 +70,14 @@ export const createUser = async (
 export const updateUser = async (
   userId: number,
   payload: UpdateUserPayload
-): Promise<UserRecord> =>
-  (await api.put<UserRecord>(`/admin/users/${userId}`, payload)).data;
+): Promise<UserRecord> => {
+  const { accessToken, refreshToken, ...user } = (
+    await api.put<UserRecord & { accessToken?: string; refreshToken?: string }>(`/admin/users/${userId}`, payload)
+  ).data;
+  // Your own new password ended this sign-in with the others: the server sends a new one.
+  if (accessToken && refreshToken) keepTokens(accessToken, refreshToken);
+  return user;
+};
 
 export const deleteUser = async (userId: number): Promise<void> => {
   await api.delete(`/admin/users/${userId}`);

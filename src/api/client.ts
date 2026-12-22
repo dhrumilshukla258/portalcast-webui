@@ -39,6 +39,14 @@ function within<T>(ms: number, outer: AbortSignal | undefined, run: (signal: Abo
   });
 }
 
+/** A new sign-in for the viewer who is signed in, as after a refresh. */
+export function keepTokens(accessToken: string, refreshToken: string): void {
+  const { storage } = platformAdapter;
+  storage.set('auth_token', accessToken);
+  storage.set('refresh_token', refreshToken);
+  window.dispatchEvent(new Event('auth-refreshed'));
+}
+
 /** One tab at a time where the browser can (not Chromium 68, iOS 12 or plain http). */
 async function oneTabAtATime(signal: AbortSignal, run: () => Promise<Refreshed>): Promise<Refreshed> {
   if (!('locks' in navigator)) return run();
