@@ -103,7 +103,9 @@ class Viewer {
     if (before && !this.oldServer) {
       const { itemId, playbackFileId, type } = before.meta;
       const handedOver = type === 'series' && before.progress <= 2 && itemId === row.mediaId && !!playbackFileId && playbackFileId !== itemId;
-      if (!after.completed && (before.completed || before.meta.watched === true || handedOver)) after.meta.watched = true;
+      const mark = before.completed || before.meta.watched === true || handedOver;
+      if (mark && !after.completed) after.meta.watched = true;
+      if (mark && before.meta.episodeCardId && !after.meta.episodeCardId && itemId && after.meta.itemId === itemId) after.meta.episodeCardId = before.meta.episodeCardId;
       const also = before.meta.alsoWatched ?? [];
       if (also.length > 0) after.meta.alsoWatched = [...new Set([...also, ...(after.meta.alsoWatched ?? [])])];
     }

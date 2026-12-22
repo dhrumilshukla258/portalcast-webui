@@ -199,6 +199,8 @@ export function currentRows(rows: ProgressRecord[]): ProgressRecord[] {
         completed: true,
         meta: {
           type: 'series', is_series: 1, id: file, itemId: file, playbackFileId: file, ...show,
+          // Kept by the server: the finished file's episode.
+          ...(file === finished && m.episodeCardId ? { episodeCardId: m.episodeCardId } : {}),
           title: m.title, name: m.name, seasonId: m.seasonId, categoryId: m.categoryId, timestamp: m.timestamp,
         },
       });
@@ -391,10 +393,13 @@ const carried = (rows: ProgressRecord[], seriesId: string, more: string[] = []):
 
 /** `after` with the marks of the row it replaces, as the server keeps them (viewer_writes.rs keep_marks). */
 export function keepMarks(before: ProgressWrite, after: ProgressWrite): ProgressWrite {
-  const watched = !after.completed && !isShowRow(after) && (before.completed || before.meta.watched === true);
+  const mark = !isShowRow(after) && (before.completed || before.meta.watched === true);
+  const watched = mark && !after.completed;
+  // The episode the mark belongs to, when the newer row is about the same file and does not say.
+  const card = mark && !after.meta.episodeCardId && text(after.meta.itemId) === text(before.meta.itemId) ? text(before.meta.episodeCardId) : '';
   const also = Array.from(new Set(alsoWatchedOf(before).concat(alsoWatchedOf(after))));
-  if (!watched && also.length === 0) return after;
-  return { ...after, meta: { ...after.meta, ...(watched ? { watched: true } : {}), ...(also.length > 0 ? { alsoWatched: also } : {}) } };
+  if (!watched && !card && also.length === 0) return after;
+  return { ...after, meta: { ...after.meta, ...(watched ? { watched: true } : {}), ...(card ? { episodeCardId: card } : {}), ...(also.length > 0 ? { alsoWatched: also } : {}) } };
 }
 
 /**
@@ -405,7 +410,7 @@ export function keptRow({ row, at }: { row: ProgressWrite; at: number }, stored:
   const now = stored.find((r) => r.mediaId === row.mediaId && !metaOf(r).mirrorOf);
   if (!now || activityAt(now) <= at) return row;
   const merged = keepMarks(row, { mediaId: now.mediaId, progress: now.progress, completed: now.completed, meta: metaOf(now) });
-  const same = merged.meta.watched === metaOf(now).watched && alsoWatchedOf(merged).length === alsoWatchedOf(now).length;
+  const same = merged.meta.watched === metaOf(now).watched && merged.meta.episodeCardId === metaOf(now).episodeCardId && alsoWatchedOf(merged).length === alsoWatchedOf(now).length;
   return same ? null : merged;
 }
 
