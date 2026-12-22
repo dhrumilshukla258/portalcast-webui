@@ -19,12 +19,25 @@ let takenAt = 0;
 const CATALOG_PATH = /^\/v2\/(discover\/(facets|details|variants|browse|rows|recommendations)|people\/\d+|search\/people|movie-groups|series-groups|groups|movies|series)$/;
 const HOME_PATH = '/v2/home';
 
+const restartListeners = new Set<() => void>();
+/** The server restarted (the version's first part is its start): links made before are dead. */
+export function onServerRestart(listener: () => void): void {
+  restartListeners.add(listener);
+}
+/** The start last told; an answer without a version (the catalog still being built) says nothing. */
+let serverStart: string | undefined;
+
 onApiHeaders((headers) => {
   const date = Date.parse(headers.get('date') ?? '');
   if (!Number.isFinite(date) || date < takenAt) return;
   takenAt = date;
   catalog = headers.get('x-catalog-version');
   home = headers.get('x-home-version');
+  const start = catalog?.split('.')[0];
+  if (!start || start === serverStart) return;
+  const restarted = serverStart !== undefined;
+  serverStart = start;
+  if (restarted) restartListeners.forEach((f) => f());
 });
 
 /** The `v` to add to a GET of `path` (relative to /api), or null. */

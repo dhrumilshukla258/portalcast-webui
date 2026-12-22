@@ -17,20 +17,11 @@ export const API_PATHS = {
   SERIES_GROUPS: '/v2/series-groups',
 };
 
-export const getChannels = async (
-  signal?: AbortSignal
-): Promise<PaginatedResponse<MediaItem>> => {
-  // Cached, and kept in the browser (api/responseCache.ts): the list shows at once after a reload.
-  const response = await cachedGet<MediaItem[]>(API_PATHS.CHANNELS, { signal });
-  if (!response || !Array.isArray(response)) {
-    throw new Error('No response data received from channels API.');
-  }
-
-  return {
-    data: response,
-    page: 1,
-    total_items: response.length,
-  };
+/** The channel list from the server (kept and shared by utils/channelList.ts); `anew`: not from any cache. */
+export const askChannels = async (anew: boolean): Promise<MediaItem[]> => {
+  const { data } = await api.get<MediaItem[]>(API_PATHS.CHANNELS, { fresh: anew, timeoutMs: 30_000 });
+  if (!Array.isArray(data)) throw new Error('No response data received from channels API.');
+  return data;
 };
 
 export const getChannelGroups = async (

@@ -12,6 +12,8 @@ export interface VideoPlayerProps {
   streamUrl: string | null;
   rawStreamUrl: string | null;
   onBack: () => void;
+  /** The server refuses the link: a new one, a film from `position`. False: there is none. */
+  onLinkRefused?: (position?: number) => Promise<boolean>;
   itemId: string | null;
   seasonId?: string | null;
   categoryId?: string | null;

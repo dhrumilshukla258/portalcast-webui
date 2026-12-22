@@ -56,9 +56,25 @@ function remember(key: string, data: unknown): void {
   }
 }
 
+const onCleared = new Set<() => void>();
+export function onAnswersCleared(listener: () => void): void {
+  onCleared.add(listener);
+}
+
 export function clearResponseCache(): void {
   store.clear();
   void clearAnswers();
+  onCleared.forEach((f) => f());
+}
+
+/** The stored copy alone, for a list with a home of its own (utils/channelList.ts). */
+export async function readStored(path: string): Promise<string | undefined> {
+  const key = storedKeyOf(path);
+  return key ? readAnswer(key) : undefined;
+}
+export function keepStored(path: string, json: string): void {
+  const key = storedKeyOf(path);
+  if (key) void writeAnswer(key, json);
 }
 
 onApiMutation(() => clearResponseCache());

@@ -163,6 +163,7 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
     pushFrame,
     startPlayback,
     playChannel,
+    renewLink,
     focusedIndex,
     setFocusedIndex,
     episodeSnapshot,
@@ -602,6 +603,7 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
           streamUrl={streamUrl}
           rawStreamUrl={rawStreamUrl}
           onBack={closePlayer}
+          onLinkRefused={renewLink}
           itemId={currentItem?.id || null}
           seasonId={context.seasonId}
           categoryId={context.category}

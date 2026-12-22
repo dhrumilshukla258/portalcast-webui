@@ -101,6 +101,8 @@ export interface RequestConfig {
   timeoutMs?: number;
   /** It outlives the page (sent as the page closes). */
   keepalive?: boolean;
+  /** Not from the browser's cache. */
+  fresh?: boolean;
 }
 
 async function request<T = unknown>(
@@ -148,6 +150,7 @@ async function request<T = unknown>(
       method,
       signal: config?.signal,
       keepalive: config?.keepalive,
+      cache: config?.fresh ? 'no-store' : undefined,
       headers,
       body: body instanceof FormData ? body : (body ? JSON.stringify(body) : undefined),
     });

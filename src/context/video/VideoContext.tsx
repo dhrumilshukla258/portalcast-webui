@@ -60,6 +60,7 @@ interface VideoProviderProps {
   initialPlaybackState?: any;
   onEnded?: () => void;
   onBack: () => void;
+  onLinkRefused?: (position?: number) => Promise<boolean>;
   receivers?: any[];
   isReceiver?: boolean;
   castTo?: (deviceId: string, media: any, state: any) => void;
@@ -93,6 +94,7 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
   toggleFavorite,
   initialPlaybackState,
   onBack,
+  onLinkRefused,
   receivers,
   isReceiver,
   castTo,
@@ -180,7 +182,7 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
     resetRecoveryState,
     onProviderChange,
     handleError,
-  } = useHlsRecovery(contentType, streamUrl, playerRef);
+  } = useHlsRecovery(contentType, streamUrl, playerRef, onLinkRefused);
 
   const {
     subtitles,

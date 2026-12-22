@@ -95,7 +95,7 @@ Resume position: `utils/playbackPosition.ts` gives vidstack the saved position; 
 
 Controls and cursor hide 4 s after the last interaction, 6 s while a button of the control row (not the seek bar) has the remote's focus (`OVERLAY_HIDE_MS`, `CONTROLS_ROW_HIDE_MS` in `VideoContext.tsx`; the TV app's `OVERLAY_HIDE_MS` and `CONTROLS_IDLE_MS`); controls stay while the settings panel is open.
 
-Stream failures say what the TV app says (`PLAYER_ERRORS` in `src/copy.ts`; `useHlsRecovery.ts`): a missing channel or title is "isn't available from your provider right now", a 500 is the provider's error with its code, and running out of retries is "Network error while streaming".
+Stream failures say what the TV app says (`PLAYER_ERRORS` in `src/copy.ts`; `useHlsRecovery.ts`): a missing channel or title is "isn't available from your provider right now", a 500 is the provider's error with its code, and running out of retries is "Network error while streaming". A link refused with 401 or 403 (or one that fails in the browser's own player, which names no status) is asked for anew once per start and played on, a film from its position (`renewLink` in `useAppNavigation.ts`, `utils/playLink.ts`).
 
 `VideoContext.tsx`'s `value = useMemo(...)` lists every field individually in the object and in the deps array. A field added to a sub-hook's return and not to both places is `undefined` to consumers.
 

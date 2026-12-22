@@ -5,7 +5,8 @@ import { toast } from 'react-toastify';
 import { fetchSports } from '@/utils/sportsCache';
 import { useAuth } from '@/context/AuthContext';
 import { getProviderKey } from '@/api/endpoints/provider';
-import { getChannels, getChannelGroups } from '@/api/endpoints/channels';
+import { getChannelGroups } from '@/api/endpoints/channels';
+import { channelList } from '@/utils/channelList';
 import { getMedia, getMovieCategories } from '@/api/endpoints/movies';
 import { getSeries, getSeriesCategories } from '@/api/endpoints/series';
 import { getEPG, getEPGWindow } from '@/api/endpoints/epg';
@@ -90,6 +91,10 @@ function mergePageResults(
   return appendPageCapped(prev || [], uniqueNew);
 }
 
+/** The channels a Live TV search names; all without one. */
+const channelsNamed = (list: MediaItem[], search: string | null | undefined): MediaItem[] =>
+  search ? list.filter((c) => c.name?.toLowerCase().includes(search.toLowerCase())) : list;
+
 export function useMediaLibrary(isDetailOpen: boolean = false) {
   const { user, updatePreferences, changePreferences } = useAuth();
   const [context, setContext] = useState<ContextType>(initialContext);
@@ -109,17 +114,6 @@ export function useMediaLibrary(isDetailOpen: boolean = false) {
   const [vodCategories, setVodCategories] = useState<ChannelGroup[]>([]);
   const [loadingCategories, setLoadingCategories] = useState<boolean>(false);
   const [providerKey, setProviderKey] = useState<string>('');
-
-  // Channels/groups don't need to be refetched every time the user switches
-  // to the TV tab — unlike movies/series (paginated, small first request),
-  // TV always pulls the *entire* catalog in one shot, so it's the slowest
-  // tab to (re)land on. Cache it for the session per provider so only the
-  // first visit pays that cost; switching away and back is instant.
-  const channelsCacheRef = useRef<{
-    providerKey: string;
-    channels: MediaItem[];
-    groups: ChannelGroup[];
-  } | null>(null);
 
   // Uses the non-admin /v2/provider-key, not /config: /config is admin-only
   // server-side, so for regular users this used to 403, providerKey stayed
@@ -357,40 +351,23 @@ export function useMediaLibrary(isDetailOpen: boolean = false) {
             setTotalItemsCount(0);
           }
         } else {
-          const cached = channelsCacheRef.current;
-          let allChannels: MediaItem[];
-          let groupsForCache: ChannelGroup[];
-
-          if (cached && cached.providerKey === providerKey) {
-            allChannels = cached.channels;
-            groupsForCache = cached.groups;
-          } else {
-            const [channelResponse, groupResponse] = await Promise.all([
-              getChannels(),
-              getChannelGroups(),
-            ]);
-            if (isStale()) return true;
-            allChannels = channelResponse.data || [];
-            const allGroups = groupResponse.data || [];
-            // Stalker/Xtream-style portals commonly include their own
-            // "all channels" genre in the groups list (id '*'/'0', titled
-            // "All"/"ALL"), on top of the synthetic "All Channels" pseudo-group
-            // we always prepend below — without filtering it out here, the
-            // sidebar showed two "all" entries, and the API's own one was
-            // always empty (real channels never carry that placeholder id as
-            // their tv_genre_id, so TvChannelList's filter matched nothing).
-            groupsForCache = allGroups.filter(
-              (g) => g.id !== '*' && g.id !== '0' && g.title?.trim().toLowerCase() !== 'all'
-            );
-            channelsCacheRef.current = { providerKey, channels: allChannels, groups: groupsForCache };
-          }
+          const [allChannels, groupResponse] = await Promise.all([
+            channelList.get(),
+            getChannelGroups(),
+          ]);
+          // Stalker/Xtream-style portals commonly include their own
+          // "all channels" genre in the groups list (id '*'/'0', titled
+          // "All"/"ALL"), on top of the synthetic "All Channels" pseudo-group
+          // we always prepend below — without filtering it out here, the
+          // sidebar showed two "all" entries, and the API's own one was
+          // always empty (real channels never carry that placeholder id as
+          // their tv_genre_id, so TvChannelList's filter matched nothing).
+          const providerGroups = (groupResponse.data || []).filter(
+            (g) => g.id !== '*' && g.id !== '0' && g.title?.trim().toLowerCase() !== 'all'
+          );
 
           if (isStale()) return true;
-          const filteredChannels = newContext.search
-            ? allChannels.filter((c) =>
-                c.name?.toLowerCase().includes(newContext.search!.toLowerCase())
-              )
-            : allChannels;
+          const filteredChannels = channelsNamed(allChannels, newContext.search);
 
           setItems(filteredChannels);
           setTotalItemsCount(filteredChannels.length);
@@ -398,7 +375,7 @@ export function useMediaLibrary(isDetailOpen: boolean = false) {
             { id: 'recent', title: 'Recent Channels' },
             { id: 'fav', title: FAVORITES.title },
             { id: 'all', title: 'All Channels' },
-            ...groupsForCache,
+            ...providerGroups,
           ]);
         }
         return true;
@@ -526,34 +503,28 @@ export function useMediaLibrary(isDetailOpen: boolean = false) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [providerKey, loadEpgData]);
 
-  // Warms the channel-list cache in the background while the user is
-  // browsing Movies/Series, so the *first* switch to the TV tab each
-  // session — the one visit the client-side cache above can't otherwise
-  // speed up, since there's nothing to reuse yet — is already instant too.
-  // Delayed so it doesn't compete with the movies/series grid's own
+  // Fetches the channel list in the background while the user is browsing Movies/Series, so the
+  // first switch to Live TV shows it at once. Delayed so it doesn't compete with the grid's own
   // categories/EPG requests firing right after login.
   useEffect(() => {
     if (!providerKey || contentType === 'tv') return;
-    if (channelsCacheRef.current?.providerKey === providerKey) return;
     const timer = setTimeout(() => {
-      if (channelsCacheRef.current?.providerKey === providerKey) return;
-      Promise.all([getChannels(), getChannelGroups()])
-        .then(([channelResponse, groupResponse]) => {
-          if (channelsCacheRef.current?.providerKey === providerKey) return;
-          const allChannels = channelResponse.data || [];
-          const allGroups = groupResponse.data || [];
-          const groupsForCache = allGroups.filter(
-            (g) => g.id !== '*' && g.id !== '0' && g.title?.trim().toLowerCase() !== 'all'
-          );
-          channelsCacheRef.current = { providerKey, channels: allChannels, groups: groupsForCache };
-        })
-        .catch(() => {
-          // Ignore — the normal TV-tab fetch path will just retry for real.
-        });
+      // A failure is ignored: Live TV asks again.
+      Promise.all([channelList.get(), getChannelGroups()]).catch(() => undefined);
     }, 3000);
     return () => clearTimeout(timer);
   }, [providerKey, contentType]);
 
+  // The server's list came after the kept one was shown, or after a restart: only the channels are
+  // replaced, so the open category, the place and the focus stay (rows are keyed by channel).
+  const shown = useRef({ contentType, search: context.search });
+  shown.current = { contentType, search: context.search };
+  useEffect(() => channelList.onChange((list) => {
+    if (shown.current.contentType !== 'tv') return;
+    const channels = channelsNamed(list, shown.current.search);
+    setItems(channels);
+    setTotalItemsCount(channels.length);
+  }), []);
 
   const handlePageChange = useCallback(
     (direction: number) => {
@@ -719,6 +690,7 @@ export function useMediaLibrary(isDetailOpen: boolean = false) {
 
   useEffect(() => {
     const handleConfigChange = async () => {
+      channelList.reset();
       setItems([]);
       setTotalItemsCount(0);
       
