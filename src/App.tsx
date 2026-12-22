@@ -927,7 +927,7 @@ export default function App() {
           path="/admin"
           element={
             <ProtectedRoute adminOnly>
-              <div className="min-h-screen app-bg pt-6 font-sans text-fg-soft md:pt-10">
+              <div className="min-h-screen app-bg pt-6 text-left font-sans text-fg-soft md:pt-10">
                 <React.Suspense
                   fallback={
                     <div className="flex h-screen w-full items-center justify-center">

@@ -127,7 +127,7 @@ const SportsView: React.FC<SportsViewProps> = ({ onPlayChannel, onFindChannel })
   const count = days.reduce((n, d) => n + d.games.length, 0);
 
   return (
-    <div id="app-content-scroll" className="custom-scrollbar h-full min-h-0 overflow-y-auto px-3 pb-8 pt-3 sm:px-6 sm:pt-5 tv-page">
+    <div id="app-content-scroll" className="custom-scrollbar h-full min-h-0 overflow-y-auto px-3 pb-8 pt-3 text-left sm:px-6 sm:pt-5 tv-page">
       <Schedule
         days={days}
         channelsOf={channelsOf}

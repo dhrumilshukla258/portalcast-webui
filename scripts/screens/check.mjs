@@ -490,6 +490,17 @@ const SESSIONS = {
   },
   admin: async (p) => {
     await p.open(true);
+    if (p.v.tv) {
+      // On a TV the Admin page is not offered (the remote cannot use it): Settings says where to find it.
+      const line = "Admin: open this server's address on a phone or computer.";
+      await screen(p, 'admin', async () => {
+        await p.go('#/');
+        await p.waitFor('Home', HOME_SIGN, 6000);
+        await p.click('Settings', { sel: 'button', text: 'Settings' });
+      }, `__t.text(${JSON.stringify(line)}) && __t.text(${JSON.stringify(ORIGIN)}) && !__t.has({sel:'button',text:'Admin',has:true})`,
+      [{ name: 'Admin line', spec: { text: line, has: true }, full: true }]);
+      return;
+    }
     await screen(p, 'admin', () => p.go('#/admin'), `(__t.text('All good') || __t.text('Something needs a look')) && __t.text('Watching now')`, [{ name: 'Watching now', spec: { sel: 'h2', text: 'Watching now' } }]);
     await screen(p, 'settings', async () => {
       await p.click('Server', { sel: 'button', text: 'Server' });

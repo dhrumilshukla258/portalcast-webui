@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { Settings, Captions, Trash2, Shield, LogOut, X, Palette } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { THEMES, themeLabel, useTheme } from '@/themes/theme';
 import { useChooseTheme } from '@/themes/accountTheme';
@@ -87,7 +86,6 @@ const TvHeader: React.FC<HeaderProps> = ({
 /** Settings for now: a full-height panel on the right (the Android TV app's Settings screen comes with step 4). */
 const TvSettingsPanel: React.FC<{ onClose: () => void; onSubtitles: () => void; onClearHistory: () => void }> = ({ onClose, onSubtitles, onClearHistory }) => {
   const { user, logout } = useAuth();
-  const navigate = useNavigate();
   const theme = useTheme();
   const chooseTheme = useChooseTheme();
   // OK steps through the themes (Classic, Minimal, Console): shown at once, behind the panel.
@@ -121,9 +119,11 @@ const TvSettingsPanel: React.FC<{ onClose: () => void; onSubtitles: () => void; 
           <Trash2 className="h-5 w-5 text-slate-400" /> Clear watch history
         </button>
         {user?.role === 'admin' && (
-          <button type="button" className={item} onClick={() => { onClose(); navigate('/admin'); }} data-focusable="true" tabIndex={-1}>
-            <Shield className="h-5 w-5 text-slate-400" /> Admin
-          </button>
+          // Admin needs a keyboard or a pointer: no link on the TV, only where to find it.
+          <p className="flex items-start gap-4 px-5 py-4 text-[15px] leading-snug text-slate-400">
+            <Shield className="mt-0.5 h-5 w-5 shrink-0" />
+            <span>Admin: open this server's address on a phone or computer.<br /><span className="text-slate-300">{window.location.origin}</span></span>
+          </p>
         )}
         <button type="button" className={`${item} mt-auto text-red-400`} onClick={() => { onClose(); logout(); }} data-focusable="true" tabIndex={-1}>
           <LogOut className="h-5 w-5" /> {SIGN_IN.signOut}

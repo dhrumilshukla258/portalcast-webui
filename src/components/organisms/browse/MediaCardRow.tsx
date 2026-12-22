@@ -208,9 +208,9 @@ const MediaCardRow: React.FC<MediaCardRowProps> = ({
         <button
           onClick={() => scrollBy(-1)}
           aria-label="Scroll left"
-          className="row-step step-control absolute bottom-0 left-0 top-6 z-10 hidden w-10 items-center justify-center bg-linear-to-r from-black/60 to-transparent text-white opacity-70 transition-opacity hover:opacity-100! sm:flex"
+          className="row-step step-control absolute bottom-0 left-0 top-6 z-10 hidden w-10 items-center justify-center text-white opacity-70 transition-opacity hover:opacity-100! sm:flex"
         >
-          <ChevronLeft className="h-8 w-8" />
+          <ChevronLeft className="h-8 w-8 rounded-full bg-black/55 p-1" />
         </button>
       )}
 
@@ -265,9 +265,9 @@ const MediaCardRow: React.FC<MediaCardRowProps> = ({
         <button
           onClick={() => scrollBy(1)}
           aria-label="Scroll right"
-          className="row-step step-control absolute bottom-0 right-0 top-6 z-10 hidden w-10 items-center justify-center bg-linear-to-l from-black/60 to-transparent text-white opacity-70 transition-opacity hover:opacity-100! sm:flex"
+          className="row-step step-control absolute bottom-0 right-0 top-6 z-10 hidden w-10 items-center justify-center text-white opacity-70 transition-opacity hover:opacity-100! sm:flex"
         >
-          <ChevronRight className="h-8 w-8" />
+          <ChevronRight className="h-8 w-8 rounded-full bg-black/55 p-1" />
         </button>
       )}
     </div>

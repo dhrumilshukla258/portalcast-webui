@@ -296,7 +296,7 @@ const PhoneFilters: React.FC<DiscoverFiltersProps> = ({ facets, activeFilters, o
                   <span className="min-w-0 flex-1">
                     <span className="block text-base font-semibold">{DIMENSION_LABELS[d]}</span>
                     <span className={`block truncate text-sm ${set ? 'pc-set' : 'pc-muted'}`}>
-                      {set ? summaryFor(d, activeFilters) : `Any ${DIMENSION_LABELS[d].toLowerCase()}`}
+                      {set ? summaryFor(d, activeFilters) : `Any ${d === 'imdb' ? DIMENSION_LABELS[d] : DIMENSION_LABELS[d].toLowerCase()}`}
                     </span>
                   </span>
                   <ChevronRight className="pc-muted h-5 w-5 shrink-0" />
