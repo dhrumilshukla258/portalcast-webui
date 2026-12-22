@@ -60,6 +60,9 @@ export default defineConfig({
       injectRegister: 'auto',
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        // hls.js (vendor/hls.js, ~600 KB) is fetched only when an HLS source plays, not by every
+        // first visit; the CacheFirst rule below keeps it after that (its name carries a hash).
+        globIgnores: ['**/assets/hls-*.js'],
         cleanupOutdatedCaches: true,
         skipWaiting: true,
         clientsClaim: true,
@@ -71,6 +74,11 @@ export default defineConfig({
           /^\/player/,
         ],
         runtimeCaching: [
+          {
+            urlPattern: ({ url }) => /\/assets\/hls-[^/]*\.js$/.test(url.pathname),
+            handler: 'CacheFirst',
+            options: { cacheName: 'hls-library', expiration: { maxEntries: 2 } },
+          },
           {
             // Poster/thumbnail images — stable, non-tokenized URLs (unlike
             // stream/proxy URLs, which mint a fresh token per request/session).

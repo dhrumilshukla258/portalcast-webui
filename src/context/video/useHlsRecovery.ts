@@ -3,6 +3,7 @@ import { useCallback, useRef, useState } from 'react';
 import { toast } from 'react-toastify';
 import { isHLSProvider, type MediaProviderAdapter } from '@vidstack/react';
 import { authFetch } from '@/api/client';
+import { hlsLibraryUrl } from './hlsLibrary';
 
 // Owns the hls.js error-recovery/retry state machine — extracted from
 // VideoContext.tsx. This is the logic behind the "channel keeps
@@ -37,6 +38,7 @@ export function useHlsRecovery(
   const onProviderChange = useCallback(
     (provider: MediaProviderAdapter | null) => {
       if (provider && isHLSProvider(provider)) {
+        provider.library = hlsLibraryUrl; // our own copy; vidstack's default is a CDN
         provider.config = {
           enableSoftwareAES: true,
           enableWorker: true,
