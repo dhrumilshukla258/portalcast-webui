@@ -39,6 +39,12 @@ export const DISCOVER = {
   couldntOpen: (title: string) => `Couldn't open "${title}"`,
 } as const;
 
+/** Continue Watching: opening a show whose next episode was not known yet. */
+export const CONTINUE = {
+  allWatched: "You've watched every episode.",
+  nextNotFound: "Couldn't find the next episode. Try again later.",
+} as const;
+
 /** Sign-in and TV pairing. */
 export const SIGN_IN = {
   enterBoth: 'Enter your email and password.',

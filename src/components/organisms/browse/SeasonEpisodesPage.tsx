@@ -4,7 +4,7 @@ import type { ProgressRecord } from '@/api/types/user';
 import EpisodeAccordionRow from '@/components/molecules/EpisodeAccordionRow';
 import { URL_PATHS } from '@/api/config';
 import { findResumeEpisode } from '@/utils/resumeEpisode';
-import { continueRowOf, episodeStates } from '@/utils/showProgress';
+import { continueRowOf, episodeStates, isEnded } from '@/utils/showProgress';
 
 interface SeasonEpisodesPageProps {
   seriesItem: MediaItem;
@@ -36,7 +36,10 @@ const SeasonEpisodesPage: React.FC<SeasonEpisodesPageProps> = ({
 
   // The episode the viewer is in the middle of, or the next one: marked and scrolled to, once.
   const resumeEpisode = useMemo(
-    () => findResumeEpisode(continueRowOf(progressRecords, seriesItem.id), episodes),
+    () => {
+      const row = continueRowOf(progressRecords, seriesItem.id);
+      return row && !isEnded(row) ? findResumeEpisode(row, episodes) : null;
+    },
     [progressRecords, seriesItem.id, episodes]
   );
   const resumeRowRef = useRef<HTMLButtonElement | null>(null);

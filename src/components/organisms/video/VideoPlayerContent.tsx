@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { savedPosition } from '@/utils/showProgress';
 import React, { useEffect, useMemo, useRef } from 'react';
 import {
   MediaPlayer,
@@ -96,9 +97,7 @@ const VideoPlayerContent: React.FC = () => {
     if (contentType === 'tv') return null;
     return playbackPositionStorage(initialTime, async () => {
       if (!progressId) return 0;
-      const records = await getUserProgress();
-      const saved = records.find(record => String(record.mediaId) === String(progressId));
-      return saved && !saved.completed ? saved.progress : 0;
+      return savedPosition(await getUserProgress(), progressId);
     });
   }, [contentType, progressId, initialTime]);
   const remote = useMediaRemote(playerRef);

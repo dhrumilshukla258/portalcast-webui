@@ -2,9 +2,9 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import type { MediaItem } from '@/types';
 import { downsize, AMBIENT_BACKDROP } from '@/utils/imageSize';
-import { continueItemsOf, type ProgressEntry } from '@/utils/continueItems';
+import { continueItemsOf } from '@/utils/continueItems';
 import type { ProgressRecord } from '@/api/types/user';
-import { deleteUserProgress, getUserProgress, removeFromContinue } from '@/api/endpoints/user';
+import { progressWriter } from '@/api/progress';
 import MediaCardRow from '@/components/organisms/browse/MediaCardRow';
 import { useTitleMenu } from '@/context/TitleMenuContext';
 import { useLongPress } from '@/hooks/useLongPress';
@@ -126,29 +126,8 @@ const ContinueWatching: React.FC<ContinueWatchingProps> = ({ onClick, progressRe
 
   const handleDismiss = useCallback(
     async (item: MediaItem) => {
-      const targetId = String(item.id);
       try {
-        // A show: the rows behind its card (utils/showProgress.ts); its watched marks stay.
-        if (item.is_episode) {
-          await removeFromContinue(String((item as any).cw_row_id));
-          onProgressChanged?.();
-          return;
-        }
-        await deleteUserProgress(targetId);
-        // Also delete progress for any record referencing this ID as its parent/itemId
-        const records = await getUserProgress();
-        for (const record of records) {
-          const entry = record.meta as ProgressEntry;
-          if (
-            entry &&
-            (entry.id === targetId ||
-              entry.itemId === targetId ||
-              entry.mediaId === targetId ||
-              record.mediaId === targetId)
-          ) {
-            await deleteUserProgress(record.mediaId);
-          }
-        }
+        await progressWriter.removeCard(String((item as any).cw_row_id));
         onProgressChanged?.();
       } catch (err) {
         console.error('Failed to dismiss item:', err);

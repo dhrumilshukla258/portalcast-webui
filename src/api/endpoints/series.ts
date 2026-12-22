@@ -3,6 +3,7 @@ import { cachedGet } from '@/api/responseCache';
 import { api } from '@/api/client';
 import { API_PATHS } from '@/api/endpoints/channels';
 import type { MediaItem, ChannelGroup, PaginatedResponse } from '@/api/types/channels';
+import type { EpisodePage } from '@/utils/showProgress';
 
 export const getSeries = async (
   params: Record<string, any>,
@@ -19,20 +20,10 @@ export const getSeries = async (
   return response;
 };
 
-// A season's pages loaded at most (useSeasonEpisodes' MAX_EPISODE_PAGES), one after the other.
-const MAX_SEASON_PAGES = 15;
-
-/** All of a season's episodes, as the provider lists them (the pages useSeasonEpisodes caches). */
-export const getSeasonEpisodes = async (movieId: string, seasonId: string, category: string): Promise<MediaItem[]> => {
-  let all: MediaItem[] = [];
-  for (let page = 1; page <= MAX_SEASON_PAGES; page += 1) {
-    const res = await getSeries({ movieId, seasonId, page, pageAtaTime: 1, category });
-    const data = res.data || [];
-    all = all.concat(data);
-    const total = Number(res.total_items);
-    if (data.length === 0 || !(total > all.length)) break;
-  }
-  return all;
+/** One page of a season's episodes, as the provider lists them (the pages useSeasonEpisodes caches). */
+export const getSeasonPage = async (movieId: string, seasonId: string, page: number, category: string): Promise<EpisodePage> => {
+  const res = await getSeries({ movieId, seasonId, page, pageAtaTime: 1, category });
+  return { episodes: res.data || [], total: Number(res.total_items) || null };
 };
 
 export const getSeriesCategories = async (

@@ -51,7 +51,7 @@ Image URLs are `item.screenshot_uri` when it starts with `http`, else `${baseUrl
 
 It never fetches its list. It takes `progressRecords` from the app-level cache (`useMediaLibrary`) and derives items with `continueItemsOf`. "Refresh" means the parent re-renders it with new records (`cwRefreshKey` in `MainContentGrid` props, incremented by `onProgressChanged`).
 
-Its one fetch is `handleDismiss`: for a show `removeFromContinue` (the rows behind its card, `rowsToRemove` in `utils/showProgress.ts`; finished episodes keep their marks), for a movie the record and every record whose `meta` references the same id. This runs only on an explicit remove. The × opens a confirm dialog ("Remove it from Continue Watching?") with Cancel focused; the title menu's "Remove from Continue Watching" removes at once. `skipFirst` drops the first item when the Home hero (`ContinueHero`) already shows it. The card text comes from `cw_*` fields built in `utils/continueItems.ts`, kept apart from the composed `title` so a resume does not re-derive a series name from the display string.
+Its one fetch is `handleDismiss`: `progressWriter.removeCard` (which rows: `removalOf` in `utils/showProgress.ts`; finished episodes keep their marks, a movie's card touches no series row). This runs only on an explicit remove. The × opens a confirm dialog ("Remove it from Continue Watching?") with Cancel focused; the title menu's "Remove from Continue Watching" removes at once. `skipFirst` drops the first item when the Home hero (`ContinueHero`) already shows it. The card text comes from `cw_*` fields built in `utils/continueItems.ts`, kept apart from the composed `title` so a resume does not re-derive a series name from the display string.
 
 ## `MediaInfoHeader.tsx`
 

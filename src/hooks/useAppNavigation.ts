@@ -14,6 +14,8 @@ import { resolveStreamUrl } from './resolveStreamUrl';
 import { useNavigationHistory } from './useNavigationHistory';
 import { warmVideoPlayer } from '@/utils/loadVideoPlayer';
 import { continueItemsOf } from '@/utils/continueItems';
+import { progressWriter } from '@/api/progress';
+import { CONTINUE } from '@/copy';
 
 // Next/previous channel tunes this long after the last press (a held key skips the ones between).
 // Each channel that settles opens a stream on the provider, so flipping at a normal pace must not
@@ -146,7 +148,18 @@ export function useAppNavigation(
   );
 
   const playContinueWatching = useCallback(
-    async (item: MediaItem) => {
+    async (clicked: MediaItem) => {
+      let item = clicked;
+      if ((item as any).cw_ended) {
+        const next = await progressWriter.lookUpNext(String(item.series_id));
+        if (next.state !== 'next') {
+          if (next.state === 'finished') toast.info(CONTINUE.allWatched);
+          else toast.error(CONTINUE.nextNotFound);
+          setCwRefreshKey?.((key) => key + 1);
+          return;
+        }
+        item = continueItemsOf([next.row])[0] ?? item;
+      }
       warmVideoPlayer();
       let savedResumeTime = item.resumeTime;
       try {
@@ -163,6 +176,8 @@ export function useAppNavigation(
       } catch {
         /* ignore */
       }
+      // A next episode may have been begun earlier: the player reads its file's own position.
+      if ((item as any).cw_not_started) savedResumeTime = undefined;
 
       // The next episode, not started: its card has the episode's id, and its file (which the
       // progress is kept under) is looked up as the series page does.
@@ -295,7 +310,7 @@ export function useAppNavigation(
 
       openPlayer(isEpisodeCWT ? 'series' : 'movie', resumeItem, freshCmd, freshCmd, savedResumeTime);
     },
-    [contentType, context, fetchData, focusedIndex, items, totalItemsCount, detailItem, showDiscover, variantPickerItem, variantPickerOptions, setHistory, isFromContinueWatching, openPlayer]
+    [contentType, context, fetchData, focusedIndex, items, totalItemsCount, detailItem, showDiscover, variantPickerItem, variantPickerOptions, setHistory, isFromContinueWatching, openPlayer, setCwRefreshKey]
   );
 
   // A live channel, from whichever tab it was picked (Live TV, Search, Sports, My List).

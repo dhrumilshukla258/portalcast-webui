@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { MediaItem } from '@/types';
 import type { ProgressRecord } from '@/api/types/user';
-import { continueRows, isNotStarted, pointedId } from './showProgress.ts';
+import { continueRows, isEnded, isNotStarted, pointedId } from './showProgress.ts';
 import { timeLeft } from './titleFormat.ts';
 
 export interface ProgressEntry {
@@ -84,6 +84,8 @@ export function continueItemsOf(progressRecords: ProgressRecord[]): MediaItem[] 
 
         // The next episode of a show, chosen but not begun: `id` is the episode's, not a file's.
         cw_not_started: isSeries && isNotStarted(record),
+        // The show is at a finished episode: the next one is looked up when the card opens.
+        cw_ended: isSeries && isEnded(record),
         // The stored row behind the card (removing the card).
         cw_row_id: record.mediaId,
         cw_episode_title: isSeries ? entry.episodeTitle || '' : undefined,

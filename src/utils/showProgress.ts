@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { MediaItem } from '@/types';
 import type { ProgressRecord } from '@/api/types/user';
-import { inEpisodeOrder } from './episodeInfo.ts';
+import { episodeNumber, inEpisodeOrder } from './episodeInfo.ts';
 import { seasonMatches } from './seasonIds.ts';
 import { seasonNumberOf } from './seasonNumber.ts';
 
@@ -13,15 +13,19 @@ import { seasonNumberOf } from './seasonNumber.ts';
  *   `completed`.
  * - The show row (`mediaId` = the series' id) says where the viewer is in the show: the episode
  *   playing, or, once that one is finished, the next unwatched one at 0 s ("not started"), or
- *   `completed` when there is none. It alone decides the show's Continue Watching card.
+ *   `completed` when there is none. While the next one could not be looked up it stays at the
+ *   finished episode (`meta.ended`), to be looked up later. It alone decides the show's card.
  * - `meta.playbackFileId` is the file, or for a not-started episode the episode's own id: its file
  *   is looked up when it plays. `meta.episodeCardId` is always the episode's own id.
+ * - A file with the series' own id shares the show row: `meta.alsoWatched` keeps its mark there.
  */
 
 /** Up to here nothing counts as started (the resume rule's 2 s). */
 const STARTED_SEC = 2;
 /** How many later seasons are looked through for an unwatched episode. */
 const MAX_SEASONS_AHEAD = 5;
+/** How many lists one lookup may ask for. */
+export const MAX_LOOKUP_REQUESTS = 20;
 
 const text = (v: unknown): string => (v === null || v === undefined ? '' : String(v).trim());
 const rawId = (id: unknown): string => text(id).replace(/^series_/, '');
@@ -44,6 +48,14 @@ const episodeIdsOf = (r: ProgressRecord): string[] => [pointedId(r), text(metaOf
 
 /** The row's episode is chosen but not begun. */
 export const isNotStarted = (r: ProgressRecord): boolean => !r.completed && positionOf(r) <= STARTED_SEC;
+
+/** The show row is at a finished episode: the next one is still to be looked up. */
+export const isEnded = (r: ProgressRecord): boolean => !r.completed && metaOf(r).ended === true;
+
+const alsoWatchedOf = (r: ProgressRecord): string[] => {
+  const ids = metaOf(r).alsoWatched;
+  return Array.isArray(ids) ? ids.map(text).filter(Boolean) : [];
+};
 
 /**
  * Web apps before this rule finished an episode by writing "play the next one" into the finished
@@ -116,6 +128,7 @@ function indexShows(rows: ProgressRecord[]) {
   const known = new Set<string>();
   const catalogIds = new Map<string, string>();
   const titles = new Map<string, Set<string>>();
+  const titlesOf = new Map<string, Set<string>>();
   const episodes = new Map<string, Set<string>>();
   const put = (map: Map<string, Set<string>>, key: string, value: string) => {
     if (!key || !value) return;
@@ -123,10 +136,14 @@ function indexShows(rows: ProgressRecord[]) {
     if (set) set.add(value);
     else map.set(key, new Set([value]));
   };
+  const learnTitle = (title: string, key: string) => {
+    put(titles, title, key);
+    put(titlesOf, key, title);
+  };
   for (const r of newestFirst(series)) {
     const key = keyOf(r);
     known.add(key);
-    put(titles, titleOf(r), key);
+    learnTitle(titleOf(r), key);
     for (const id of episodeIdsOf(r)) put(episodes, id, key);
     if (catalogIdOf(r) && !catalogIds.has(key)) catalogIds.set(key, catalogIdOf(r));
     if (isShowRow(r)) showRows.set(key, (showRows.get(key) ?? []).concat(r));
@@ -142,14 +159,13 @@ function indexShows(rows: ProgressRecord[]) {
     const titled = titles.get(title);
     for (const id of [text(metaOf(r).itemId), pointedId(r)]) {
       const key = only(episodes.get(id));
-      const otherTitle = Array.from(titles.keys()).some((t) => t !== title && titles.get(t)?.has(key));
-      if (key && (titled?.has(key) || !otherTitle)) return key;
+      if (key && (titled?.has(key) || !titlesOf.get(key)?.size)) return key;
     }
     return only(titled) || `title:${title || text(r.mediaId)}`;
   };
   const handOvers = newestFirst(rows.filter((r) => isHandOver(r) && !metaOf(r).mirrorOf)).map((row) => {
     const key = showOfHandOver(row);
-    put(titles, titleOf(row), key);
+    learnTitle(titleOf(row), key);
     for (const id of [text(metaOf(row).itemId), pointedId(row)]) put(episodes, id, key);
     return { row, key, known: known.has(key) };
   });
@@ -158,10 +174,38 @@ function indexShows(rows: ProgressRecord[]) {
 
 /**
  * The rows as this rule writes them, whichever app wrote them: an older web app's hand-over rows
- * become the finished episode's completed row and a show row at the next episode. Everything that
- * reads progress reads these (getUserProgress); nothing is written back.
+ * become the finished episode's completed row and a show row at the next episode. A show row whose
+ * episode was finished since (the show row could not be written) is `ended`. Everything that reads
+ * progress reads these (getUserProgress); nothing is written back.
  */
-export function currentRows(rows: ProgressRecord[]): ProgressRecord[] {
+export const currentRows = (rows: ProgressRecord[]): ProgressRecord[] => withEnded(withoutHandOvers(rows));
+
+function withEnded(rows: ProgressRecord[]): ProgressRecord[] {
+  const finished = new Map<string, ProgressRecord>();
+  for (const r of newestFirst(rows).reverse()) {
+    if (!r.completed || !isSeriesRow(r) || isShowRow(r)) continue;
+    for (const id of episodeIdsOf(r).concat(text(r.mediaId))) finished.set(id, r);
+  }
+  if (finished.size === 0) return rows;
+  const replaced = new Map<ProgressRecord, ProgressRecord>();
+  indexShows(rows).showRows.forEach((own) => {
+    const top = own[0];
+    if (top.completed || isEnded(top)) return;
+    const done = newestFirst(episodeIdsOf(top).map((id) => finished.get(id)).filter((r): r is ProgressRecord => !!r))[0];
+    if (!done || activityAt(done) <= activityAt(top)) return;
+    const topMeta = metaOf(top);
+    const doneMeta = metaOf(done);
+    replaced.set(top, {
+      ...top,
+      progress: done.progress,
+      updatedAt: done.updatedAt,
+      meta: { ...topMeta, ...doneMeta, title: doneMeta.title || topMeta.title, mediaId: topMeta.mediaId, ended: true },
+    });
+  });
+  return replaced.size === 0 ? rows : rows.map((r) => replaced.get(r) ?? r);
+}
+
+function withoutHandOvers(rows: ProgressRecord[]): ProgressRecord[] {
   if (!rows.some(isHandOver)) return rows;
   const shows = indexShows(rows);
   const replaced = new Map<ProgressRecord, ProgressRecord>();
@@ -187,9 +231,9 @@ export function currentRows(rows: ProgressRecord[]): ProgressRecord[] {
     }
     if (done.has(key)) continue;
     done.add(key);
-    // Only the show's newest says where the viewer is. The show's own row was completed right before
-    // it; without that row the show went on since, or was removed from Continue Watching.
-    if (plain.length === 0 || activityAt(own[0]) > activityAt(row)) continue;
+    // Only the show's newest says where the viewer is. The show's own row was completed for the same
+    // episode right before it; else the show went on since, or was removed from Continue Watching.
+    if (!plain.some((r) => r.completed && pointedId(r) === finished) || activityAt(own[0]) > activityAt(row)) continue;
     const pointer: ProgressRecord = {
       ...row,
       mediaId: showId,
@@ -207,18 +251,9 @@ export function currentRows(rows: ProgressRecord[]): ProgressRecord[] {
 /** The unfinished show row of each show the viewer is in the middle of. */
 function openShows(rows: ProgressRecord[]) {
   const shows = indexShows(rows);
-  const finishedAt = new Map<string, number>();
-  for (const r of rows) {
-    if (!r.completed || !isSeriesRow(r) || isShowRow(r)) continue;
-    for (const id of episodeIdsOf(r).concat(text(r.mediaId))) finishedAt.set(id, Math.max(finishedAt.get(id) ?? 0, activityAt(r)));
-  }
   const open = new Map<string, ProgressRecord>();
   shows.showRows.forEach((own, key) => {
-    const top = own[0];
-    if (top.completed) return;
-    // Its episode was finished since (the show row could not be written): no card for it.
-    if (episodeIdsOf(top).some((id) => (finishedAt.get(id) ?? 0) > activityAt(top))) return;
-    open.set(key, top);
+    if (!own[0].completed) open.set(key, own[0]);
   });
   return { shows, open };
 }
@@ -259,38 +294,75 @@ export function episodeStates(rows: ProgressRecord[]): Map<string, EpisodeState>
     const m = metaOf(r);
     if (m.markedWatched || (!isSeriesRow(r) && m.type) || isHandOver(r)) continue;
     const showRow = isSeriesRow(r) && isShowRow(r);
+    for (const id of alsoWatchedOf(r)) out.set(id, { watched: true });
     // A show marked watched before its next episode was begun says nothing about that episode.
     if (showRow && r.completed && positionOf(r) <= STARTED_SEC) continue;
     const ids = new Set(episodeIdsOf(r));
     if (!showRow) ids.add(text(r.mediaId));
     const percent = Number(m.progressPercent) || (Number(m.duration) > 0 ? (positionOf(r) / Number(m.duration)) * 100 : 0);
+    const finished = r.completed || isEnded(r);
     ids.forEach((id) => {
       out.set(id, {
-        watched: !!r.completed || m.watched === true || !!out.get(id)?.watched,
-        percent: r.completed || !percent ? undefined : percent,
+        watched: finished || m.watched === true || !!out.get(id)?.watched,
+        percent: finished || !percent ? undefined : percent,
       });
     });
   }
   return out;
 }
 
-/** The stored rows to delete when the viewer removes a Continue Watching card (its row's id). */
-export function rowsToRemove(stored: ProgressRecord[], cardRowId: string): string[] {
+/**
+ * Where a file starts: its own row, or the show's when that is newer (the file's row is not written
+ * while its mark is unknown). 0 = from the start.
+ */
+export function savedPosition(rows: ProgressRecord[], fileId: unknown): number {
+  const file = text(fileId);
+  const row = newestFirst(rows).find((r) => {
+    if (!isSeriesRow(r)) return text(r.mediaId) === file;
+    if (pointedId(r) !== file) return false;
+    return text(r.mediaId) === file || (isShowRow(r) && !isNotStarted(r) && !metaOf(r).markedWatched);
+  });
+  return row && !row.completed && !isEnded(row) && positionOf(row) > STARTED_SEC ? positionOf(row) : 0;
+}
+
+export interface Removal {
+  /** Rows to delete, in this order: the show's own first, for without one no other makes a card. */
+  remove: string[];
+  /** Rows to write back finished: they hold a Watched mark. */
+  write: ProgressWrite[];
+}
+
+/** What to do with the stored rows when the viewer removes a Continue Watching card (its row's id). */
+export function removalOf(stored: ProgressRecord[], cardRowId: string): Removal {
   const card = continueRows(currentRows(stored)).find((r) => text(r.mediaId) === cardRowId);
-  if (!card || !isSeriesRow(card)) return [cardRowId];
+  if (!card) return { remove: [], write: [] };
+  const target = isSeriesRow(card) ? pointedId(card) : text(metaOf(card).id) || cardRowId;
+  if (!isSeriesRow(card)) {
+    // A movie's rows only: a series can have the same id.
+    const refers = (r: ProgressRecord) => [r.mediaId, metaOf(r).id, metaOf(r).itemId, metaOf(r).mediaId].some((id) => text(id) === target);
+    return { remove: stored.filter((r) => !isSeriesRow(r) && (text(r.mediaId) === cardRowId || refers(r))).map((r) => r.mediaId), write: [] };
+  }
   const shows = indexShows(stored);
   const key = shows.keyOf(card);
-  const target = pointedId(card);
-  const ids = new Set<string>();
-  // Older hand-over rows go too: without the show's row the next oldest would become its card.
-  for (const h of shows.handOvers) {
-    if (h.key === key || titleOf(h.row) === titleOf(card)) ids.add(h.row.mediaId);
-  }
+  const handedOver = shows.handOvers.some((h) => h.key === key);
+  const inProgress = !isNotStarted(card) && !isEnded(card);
+  const own: string[] = [];
+  const files: string[] = [];
+  const write: ProgressWrite[] = [];
   for (const r of stored) {
-    if (!isSeriesRow(r) || isHandOver(r) || r.completed || shows.keyOf(r) !== key) continue;
-    if (isShowRow(r) || text(r.mediaId) === target || episodeIdsOf(r).includes(target)) ids.add(r.mediaId);
+    const m = metaOf(r);
+    if (!isSeriesRow(r) || isHandOver(r) || m.markedWatched || shows.keyOf(r) !== key) continue;
+    if (isShowRow(r)) {
+      if (r.completed && !handedOver) continue;
+      if (alsoWatchedOf(r).length > 0) write.push({ mediaId: r.mediaId, progress: 0, completed: true, meta: { ...m, currentTime: 0, ended: false } });
+      else own.push(r.mediaId);
+    } else if (inProgress && !r.completed && (text(r.mediaId) === target || pointedId(r) === target)) {
+      const { watched, ...rest } = m;
+      if (watched) write.push({ mediaId: r.mediaId, progress: Number(m.duration) || r.progress, completed: true, meta: rest });
+      else files.push(r.mediaId);
+    }
   }
-  return Array.from(ids);
+  return { remove: own.concat(files), write };
 }
 
 // ── writing ─────────────────────────────────────────────────────────────────
@@ -310,8 +382,6 @@ export interface PlayingEpisode {
   image?: string;
   cmd?: string;
   seriesNumber?: number;
-  /** It was finished before (episodeStates): the mark stays while it is watched again. */
-  watched?: boolean;
 }
 
 export interface NextEpisode {
@@ -344,11 +414,25 @@ const episodeMeta = (ep: PlayingEpisode, position: number, duration: number, now
   catalogId: ep.catalogId || `series_${rawId(ep.seriesId)}`,
 });
 
-/** An episode in progress: its file's row and the show's row, alike. */
-export function playingRows(ep: PlayingEpisode, position: number, duration: number, now: number): ProgressWrite[] {
-  const meta = { ...episodeMeta(ep, position, duration, now), ...(ep.watched ? { watched: true } : {}) };
-  const ids = ep.fileId === ep.seriesId ? [ep.seriesId] : [ep.fileId, ep.seriesId];
-  return ids.map((mediaId) => ({ mediaId, progress: position, completed: false, meta }));
+/** `meta.alsoWatched` of the show's row, which every write of it carries on. */
+const carried = (rows: ProgressRecord[] | null, seriesId: string, more: string[] = []): { alsoWatched?: string[] } => {
+  const row = rows?.find((r) => isSeriesRow(r) && text(r.mediaId) === seriesId);
+  const ids = Array.from(new Set((row ? alsoWatchedOf(row) : []).concat(more)));
+  return ids.length > 0 ? { alsoWatched: ids } : {};
+};
+
+/**
+ * An episode in progress: its file's row and the show's row. An episode finished before says so
+ * (`watched`) while it is watched again. `rows` null (they could not be read): the file's row may
+ * hold a mark nobody knows of, so only the show's row is written.
+ */
+export function playingRows(ep: PlayingEpisode, position: number, duration: number, now: number, rows: ProgressRecord[] | null): ProgressWrite[] {
+  const watched = !!rows && !!episodeStates(rows).get(ep.fileId)?.watched;
+  const meta = { ...episodeMeta(ep, position, duration, now), ...(watched ? { watched: true } : {}) };
+  const file = { mediaId: ep.fileId, progress: position, completed: false, meta };
+  const show = { ...file, mediaId: ep.seriesId, meta: { ...meta, ...carried(rows, ep.seriesId) } };
+  if (ep.fileId === ep.seriesId) return rows ? [show] : [];
+  return rows ? [file, show] : [show];
 }
 
 /** An episode watched to its end: its file's row, written first (null: the file has the show's id). */
@@ -358,21 +442,48 @@ export function finishedFileRow(ep: PlayingEpisode, duration: number, now: numbe
 }
 
 /**
- * The show's row after an episode was finished: at the next one, not started, or completed after the
- * last (`next` null). Null when what comes next could not be found out: the row stays as it is.
+ * The show's row after an episode was finished: at the next one, not started; completed after the
+ * last (`next` null); at the finished one (`ended`) when the next could not be looked up. Null: it
+ * has no title to show.
  */
-export function showRowAfter(ep: PlayingEpisode, duration: number, next: NextEpisode | null | undefined, now: number): ProgressWrite | null {
-  if (next === undefined) return null;
-  if (next === null) return { mediaId: ep.seriesId, progress: duration, completed: true, meta: episodeMeta(ep, duration, duration, now) };
+export function showRowAfter(ep: PlayingEpisode, duration: number, next: NextEpisode | null | undefined, now: number, rows: ProgressRecord[] | null): ProgressWrite | null {
+  const also = carried(rows, ep.seriesId, ep.fileId === ep.seriesId ? [ep.fileId, ep.episodeId] : []);
+  const atEnd = { ...episodeMeta(ep, duration, duration, now), ...also };
+  if (next === null) return { mediaId: ep.seriesId, progress: duration, completed: true, meta: atEnd };
   if (!ep.title) return null;
+  if (next === undefined) return { mediaId: ep.seriesId, progress: duration, completed: false, meta: { ...atEnd, ended: true } };
   const e = next.episode;
   const id = String(e.id);
   const meta = {
     ...episodeMeta({ ...ep, fileId: id, episodeId: id, seasonId: next.seasonId, cmd: '', seriesNumber: e.series_number }, 0, 0, now),
+    ...also,
     episodeTitle: text(e.title) || text(e.name) || (e.episode_num ? `Episode ${e.episode_num}` : ''),
     screenshot_uri: ep.image || e.screenshot_uri || '',
   };
   return { mediaId: ep.seriesId, progress: 0, completed: false, meta };
+}
+
+/** The episode a show row is at, as playing it would describe it (to look the next one up later). */
+export function episodeOfRow(row: ProgressRecord): PlayingEpisode {
+  const m = metaOf(row);
+  return {
+    seriesId: text(m.mediaId) || row.mediaId,
+    fileId: pointedId(row),
+    episodeId: text(m.episodeCardId) || pointedId(row),
+    seasonId: m.seasonId,
+    categoryId: m.categoryId,
+    catalogId: catalogIdOf(row) || undefined,
+    title: text(m.title),
+    episodeTitle: text(m.episodeTitle),
+    image: text(m.screenshot_uri),
+    seriesNumber: m.series_number,
+  };
+}
+
+/** A page of a season's list, and how many episodes the season has when the server says. */
+export interface EpisodePage {
+  episodes: MediaItem[];
+  total: number | null;
 }
 
 /** The first episode after `afterId` (all of them when null) the viewer has not watched. */
@@ -383,36 +494,82 @@ function firstUnwatched(episodes: MediaItem[], afterId: string | null, watched: 
   return ordered.slice(from).find((e) => !watched(String(e.id))) ?? null;
 }
 
+const listedNewestFirst = (list: MediaItem[]): boolean =>
+  list.length > 1 && episodeNumber(list[0], 0) > episodeNumber(list[list.length - 1], list.length - 1);
+
+/** The list holds the season's beginning: episode 1, and what follows it. */
+const beginsAtFirst = (list: MediaItem[]): boolean =>
+  list.length > 0 && !listedNewestFirst(list) && episodeNumber(inEpisodeOrder(list)[0], 0) === 1;
+
+/** The finished episode's id in a list: its own, else (rows that only name its file) by its title. */
+function idIn(list: MediaItem[], episodeId: string, title: string): string | null {
+  if (list.some((e) => String(e.id) === episodeId)) return episodeId;
+  const wanted = title.trim().toLowerCase();
+  const same = wanted ? list.filter((e) => (text(e.title) || text(e.name)).toLowerCase() === wanted) : [];
+  return same.length === 1 ? String(same[0].id) : null;
+}
+
 /**
  * The episode the show goes on with after `episodeId`: the next one not watched yet, in this season,
  * else in the seasons after it (Specials never follow a season). Null after the last; undefined when
- * it cannot be told (a list did not load, or the episode is not in its season's list).
+ * it cannot be told: a list did not load, the episode is not in its season's list, or finding out
+ * takes more than MAX_LOOKUP_REQUESTS lists. Lists are read a page at a time, only as far as needed.
  */
 export async function findNextEpisode(from: {
   episodeId: string;
+  episodeTitle?: string;
   seasonId: string;
   /** The season's episodes at hand, perhaps only some. */
   loaded: MediaItem[];
   watched: (id: string) => boolean;
   seasons: () => Promise<MediaItem[]>;
-  episodes: (seasonId: string) => Promise<MediaItem[]>;
+  page: (seasonId: string, page: number) => Promise<EpisodePage>;
 }): Promise<NextEpisode | null | undefined> {
-  const { episodeId, seasonId, watched } = from;
-  const near = firstUnwatched(from.loaded, episodeId, watched);
+  const { seasonId, watched } = from;
+  const find = (list: MediaItem[]) => idIn(list, from.episodeId, from.episodeTitle ?? '');
+  const here = find(from.loaded);
+  const near = here && firstUnwatched(from.loaded, here, watched);
   if (near) return { episode: near, seasonId };
   if (!seasonId) return undefined;
+
+  let left = MAX_LOOKUP_REQUESTS;
+  /** The season's first unwatched episode (`after`: after the finished one); null: none. */
+  const search = async (season: string, after: boolean): Promise<MediaItem | null | undefined> => {
+    let all: MediaItem[] = [];
+    const seen = new Set<string>();
+    for (let n = 1; left > 0; n += 1) {
+      left -= 1;
+      const { episodes, total } = await from.page(season, n);
+      const fresh = episodes.filter((e) => !seen.has(String(e.id)));
+      fresh.forEach((e) => seen.add(String(e.id)));
+      all = all.concat(fresh);
+      const whole = fresh.length === 0 || (!!total && all.length >= total);
+      const at = after ? find(all) : null;
+      if (after && at === null) {
+        if (whole) return undefined;
+        continue;
+      }
+      const found = firstUnwatched(all, at, watched);
+      if (found && (after || whole || beginsAtFirst(all))) return found;
+      // Newest first, everything after the finished one was listed before it.
+      if (!found && (whole || (after && listedNewestFirst(all)))) return null;
+    }
+    return undefined;
+  };
+
   try {
-    const whole = await from.episodes(seasonId);
-    if (!whole.some((e) => String(e.id) === episodeId)) return undefined;
-    const here = firstUnwatched(whole, episodeId, watched);
-    if (here) return { episode: here, seasonId };
+    const following = await search(seasonId, true);
+    if (following) return { episode: following, seasonId };
+    if (following === undefined || left <= 0) return undefined;
+    left -= 1;
     const seasons = (await from.seasons()).map((season, i) => ({ id: String(season.id), n: seasonNumberOf(season, i) }));
     const current = seasons.find((s) => s.id === seasonId) ?? seasons.find((s) => seasonMatches(s.id, seasonId));
     if (!current) return undefined;
     const later = seasons.filter((s) => s.n > current.n).sort((a, b) => a.n - b.n).slice(0, MAX_SEASONS_AHEAD);
     for (const season of later) {
-      const first = firstUnwatched(await from.episodes(season.id), null, watched);
+      const first = await search(season.id, false);
       if (first) return { episode: first, seasonId: season.id };
+      if (first === undefined) return undefined;
     }
     return null;
   } catch {

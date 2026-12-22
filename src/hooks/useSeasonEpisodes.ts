@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAnswersUpdated } from '@/hooks/useAnswersUpdated';
 import { getSeries } from '@/api/endpoints/series';
 import { findResumeEpisode } from '@/utils/resumeEpisode';
-import { continueRowOf, episodeStates } from '@/utils/showProgress';
+import { continueRowOf, episodeStates, isEnded } from '@/utils/showProgress';
+import { progressWriter } from '@/api/progress';
 import { seasonMatches } from '@/utils/seasonIds';
 import { inEpisodeOrder } from '@/utils/episodeInfo';
 import type { MediaItem } from '@/types';
@@ -38,16 +39,20 @@ export function useSeasonEpisodes(seriesItem: MediaItem, seasons: MediaItem[], p
   const episodesUpdatedRef = useRef(0);
 
   // The show's progress row: the episode the viewer is in the middle of, or the next one.
-  const continueRecord = useMemo(() => continueRowOf(progressRecords, seriesItem.id), [progressRecords, seriesItem.id]);
+  const storedRow = useMemo(() => continueRowOf(progressRecords, seriesItem.id), [progressRecords, seriesItem.id]);
+  // The row is at a finished episode (the next one could not be looked up then): looked up below.
+  const [looked, setLooked] = useState<{ from: ProgressRecord; row: ProgressRecord | null } | null>(null);
+  const currentRow = looked && looked.from === storedRow ? looked.row : storedRow;
+  const continueRecord = currentRow && !isEnded(currentRow) ? currentRow : null;
 
   // Open on the season being watched (else the first), rather than requiring a click
   // before any episodes show — the same as the TV app.
   useEffect(() => {
     if (selectedSeasonId || seasons.length === 0) return;
-    const watching = continueRecord?.meta?.seasonId;
+    const watching = currentRow?.meta?.seasonId;
     const match = watching ? seasons.find((s) => String(s.id) === String(watching)) ?? seasons.find((s) => seasonMatches(s.id, watching)) : undefined;
     setSelectedSeasonId((match ?? seasons[0]).id);
-  }, [seasons, selectedSeasonId, continueRecord]);
+  }, [seasons, selectedSeasonId, currentRow]);
 
   const category = seriesItem.category_id ? String(seriesItem.category_id) : '*';
 
@@ -112,6 +117,21 @@ export function useSeasonEpisodes(seriesItem: MediaItem, seasons: MediaItem[], p
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedSeasonId, seriesItem.id, episodesUpdated]);
+
+  const lookedUpRef = useRef<ProgressRecord | null>(null);
+  useEffect(() => {
+    if (!storedRow || !isEnded(storedRow) || lookedUpRef.current === storedRow || loadingEpisodes || episodes.length === 0) return;
+    lookedUpRef.current = storedRow;
+    const inSeason = seasonMatches(selectedSeasonId, storedRow.meta.seasonId);
+    void progressWriter.lookUpNext(String(seriesItem.id), inSeason ? episodes : [], category).then((next) => {
+      if (next.state === 'unknown') return;
+      const row = next.state === 'next' ? next.row : null;
+      setLooked({ from: storedRow, row });
+      const season = row && seasons.find((s) => seasonMatches(s.id, row.meta.seasonId));
+      // On to its season, unless the viewer picked another one meanwhile.
+      if (season) setSelectedSeasonId((now) => (now === selectedSeasonId ? season.id : now));
+    });
+  }, [storedRow, loadingEpisodes, episodes, selectedSeasonId, seriesItem.id, seasons, category]);
 
   // Guards against a second request while one is in flight.
   const loadingMoreRef = useRef(false);

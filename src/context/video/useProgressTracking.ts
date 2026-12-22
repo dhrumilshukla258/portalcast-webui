@@ -1,13 +1,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { nextEpisodeWindowSeconds } from '@/utils/videoQuality';
-import { episodeStates, findNextEpisode, finishedFileRow, playingRows, showRowAfter, type PlayingEpisode, type ProgressWrite } from '@/utils/showProgress';
+import type { PlayingEpisode, ProgressWrite } from '@/utils/showProgress';
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { toast } from 'react-toastify';
-import { getUserProgress, saveUserProgress } from '@/api/endpoints/user';
-import { getSeasonEpisodes, getSeries } from '@/api/endpoints/series';
+import { progressWriter } from '@/api/progress';
 import { useEpisodeLookup, resolveAdjacentEpisode } from '@/context/video/useEpisodeLookup';
-
-const writeRow = (row: ProgressWrite) => saveUserProgress(row.mediaId, row.progress, row.completed, row.meta);
 
 interface UseProgressTrackingArgs {
   playerRef: RefObject<any>;
@@ -43,6 +40,8 @@ export function useProgressTracking({
   resetRecoveryState,
 }: UseProgressTrackingArgs) {
   const hasCompletedPlayback = useRef(false);
+  // Which finish the flag above is about: a late answer must not touch the next playback's.
+  const finishedFor = useRef<object | null>(null);
   const [showNextEpisodeButton, setShowNextEpisodeButton] = useState(false);
   const [pendingNextIndex, setPendingNextIndex] = useState<number | null>(null);
 
@@ -51,19 +50,8 @@ export function useProgressTracking({
   useEffect(() => {
     resetRecoveryState();
     hasCompletedPlayback.current = false;
+    finishedFor.current = null;
   }, [streamUrl, rawStreamUrl, resetRecoveryState]);
-
-  // Files finished before (or in this session): their Watched mark stays while they play again.
-  const watchedRef = useRef(new Map<string, boolean>());
-  useEffect(() => {
-    if (contentType !== 'series' || !itemId) return;
-    const file = String(itemId);
-    getUserProgress()
-      .then((rows) => {
-        if (episodeStates(rows).get(file)?.watched) watchedRef.current.set(file, true);
-      })
-      .catch(() => {});
-  }, [contentType, itemId]);
 
   /** The playing episode as its progress rows need it (utils/showProgress.ts); null for a movie. */
   const playingEpisode = useCallback((): PlayingEpisode | null => {
@@ -85,7 +73,6 @@ export function useProgressTracking({
       image: seriesItem?.screenshot_uri || item?.screenshot_uri || '',
       cmd: item?.cmd || rawStreamUrl || '',
       seriesNumber: item?.series_number,
-      watched: watchedRef.current.get(fileId),
     };
   }, [contentType, mediaId, itemId, seasonId, categoryId, seriesItem, item, episodes, rawStreamUrl]);
 
@@ -93,29 +80,15 @@ export function useProgressTracking({
     if (!mediaId || contentType === 'tv' || hasCompletedPlayback.current) return;
     hasCompletedPlayback.current = true;
     const dur = playerRef.current?.duration || 0;
-    const now = Date.now();
 
+    // The rule and its rows: utils/showProgress.ts; how they are written: utils/progressWriter.ts.
     const ep = playingEpisode();
-    if (!ep) {
-      await saveUserProgress(mediaId, dur, true, { mediaId, itemId, type: contentType, timestamp: now }).catch(() => {});
-      return;
-    }
-    // The rule and its rows: utils/showProgress.ts.
-    watchedRef.current.set(ep.fileId, true);
-    const states = await getUserProgress().then(episodeStates, () => null);
-    const fileRow = finishedFileRow(ep, dur, now);
-    if (fileRow) await writeRow(fileRow).catch(() => {});
-    const category = seriesItem?.category_id ? String(seriesItem.category_id) : '*';
-    const next = await findNextEpisode({
-      episodeId: ep.episodeId,
-      seasonId: String(ep.seasonId ?? ''),
-      loaded: episodes ?? [],
-      watched: (id) => !!states?.get(id)?.watched,
-      seasons: async () => (await getSeries({ movieId: ep.seriesId, category })).data || [],
-      episodes: (season) => getSeasonEpisodes(ep.seriesId, season, category),
-    });
-    const showRow = showRowAfter(ep, dur, next, Date.now());
-    if (showRow) await writeRow(showRow).catch(() => {});
+    const stored = ep
+      ? progressWriter.finish(ep, dur, episodes ?? [], seriesItem?.category_id ? String(seriesItem.category_id) : '*')
+      : progressWriter.movie([{ mediaId, progress: dur, completed: true, meta: { mediaId, itemId, type: contentType, timestamp: Date.now() } }], true);
+    const playing = finishedFor.current = {};
+    // Not stored: the next moments of the same playback try again.
+    if (!(await stored) && finishedFor.current === playing) hasCompletedPlayback.current = false;
   }, [contentType, mediaId, itemId, episodes, seriesItem, playerRef, playingEpisode]);
 
   const handleTimeUpdate = useCallback(() => {
@@ -140,7 +113,8 @@ export function useProgressTracking({
   }, [contentType, mediaId, completePlayback, playerRef]);
 
   const lastSavedRef = useRef<{ mediaId: string; time: number } | null>(null);
-  const saveProgress = useCallback(() => {
+  // `closing`: the page goes away, nothing can wait.
+  const saveProgress = useCallback((closing = false) => {
     if (contentType === 'tv') return;
     const player = playerRef.current;
     if (
@@ -172,8 +146,12 @@ export function useProgressTracking({
     const ep = playingEpisode();
     if (ep) {
       lastSavedRef.current = { mediaId, time: player.currentTime };
-      for (const row of playingRows({ ...ep, title: ep.title || resolvedTitle }, player.currentTime, player.duration, Date.now())) {
-        writeRow(row).catch((err) => console.error('Failed to save progress to DB:', err));
+      const titled = { ...ep, title: ep.title || resolvedTitle };
+      if (closing) progressWriter.saveNow(titled, player.currentTime, player.duration);
+      else {
+        progressWriter.save(titled, player.currentTime, player.duration).catch((err) => {
+          console.error('Failed to save progress to DB:', err);
+        });
       }
       return;
     }
@@ -209,11 +187,14 @@ export function useProgressTracking({
       catalogId,
     };
     lastSavedRef.current = { mediaId, time: player.currentTime };
-    saveUserProgress(targetKeyId, player.currentTime, false, progressData).catch((err) => {
-      console.error('Failed to save progress to DB:', err);
-    });
-    if (targetKeyId !== mediaId) {
-      saveUserProgress(mediaId, player.currentTime, false, progressData).catch(() => {});
+    const rows: ProgressWrite[] = Array.from(new Set([targetKeyId, mediaId])).map((id) => ({
+      mediaId: id, progress: player.currentTime, completed: false, meta: progressData,
+    }));
+    if (closing) progressWriter.movieNow(rows);
+    else {
+      progressWriter.movie(rows, false).catch((err) => {
+        console.error('Failed to save progress to DB:', err);
+      });
     }
   }, [
     contentType,
@@ -293,7 +274,7 @@ export function useProgressTracking({
       saveProgressRef.current();
     }, 30000);
     const handleUnload = () => {
-      saveProgressRef.current();
+      saveProgressRef.current(true);
     };
     window.addEventListener('beforeunload', handleUnload);
     return () => {
