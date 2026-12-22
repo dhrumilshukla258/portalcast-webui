@@ -108,7 +108,7 @@ const CategoryBrowseView: React.FC<CategoryBrowseViewProps> = ({ type, only, onO
   const hasMore = !!group && items.length < total;
   useEffect(() => {
     const el = sentinel.current;
-    if (!el || !hasMore || !group) return;
+    if (!el || !hasMore || !group || typeof IntersectionObserver === 'undefined') return;
     const io = new IntersectionObserver((entries) => {
       if (entries.some((e) => e.isIntersecting) && !loading) void load(group, page + 1);
     }, { rootMargin: '600px' });

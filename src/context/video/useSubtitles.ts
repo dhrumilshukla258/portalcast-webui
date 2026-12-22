@@ -155,7 +155,7 @@ export function useSubtitles(
 
   const addLocalSubtitleFile = useCallback(async (file: File) => {
     try {
-      const raw = await file.text();
+      const raw = await new Response(file).text(); // file.text(): Chrome 76, Safari 14
       const isSrt = /\.srt$/i.test(file.name) || !/^WEBVTT/.test(raw.trim());
       // Same conversion the server does for OpenSubtitles results — SRT uses "," for
       // milliseconds, WebVTT (the only format the native <track> element understands) uses ".".

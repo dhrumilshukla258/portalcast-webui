@@ -43,7 +43,11 @@ import type { PeopleKind } from '@/api/endpoints/discover';
 import SectionChips, { type HomeSection } from '@/components/molecules/SectionChips';
 import ContinueHero from '@/components/organisms/browse/ContinueHero';
 // Lazy — only mounted when the user opens the Discover tab, not on initial load.
-const DiscoverView = React.lazy(lazyImport(() => import('@/components/organisms/discover/DiscoverView')));
+const DiscoverView = React.lazy(lazyImport(async () => {
+  const view = await import('@/components/organisms/discover/DiscoverView');
+  await view.languageNamesReady;
+  return view;
+}));
 import { OpenGenreContext, OpenTitleContext, PersonPageContext } from '@/context/PersonPageContext';
 import { pickSharedDiscoverFilters } from '@/utils/sharedDiscoverFilters';
 import MyListView from '@/components/organisms/discover/MyListView';

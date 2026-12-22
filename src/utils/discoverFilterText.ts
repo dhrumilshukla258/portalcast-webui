@@ -30,9 +30,13 @@ let languageDisplayNames: Intl.DisplayNames | undefined;
 try {
   languageDisplayNames = new Intl.DisplayNames(['en'], { type: 'language' });
 } catch {
-  // Older TV browsers (e.g. Tizen webkit) may not implement Intl.DisplayNames —
-  // fall back to the raw code (uppercased) below rather than crashing.
+  // Older browsers have none: languageNames.ts instead.
 }
+let builtInNames: Record<string, string> = {};
+/** Awaited before Discover is first drawn (App.tsx). A failed load leaves the codes. */
+export const languageNamesReady: Promise<void> = languageDisplayNames
+  ? Promise.resolve()
+  : import('./languageNames.ts').then((m) => { builtInNames = m.default; }, () => undefined);
 
 function languageName(code: string): string {
   const lower = code.toLowerCase();
@@ -43,7 +47,7 @@ function languageName(code: string): string {
   } catch {
     // Intl.DisplayNames throws on a code it doesn't recognize as valid at all.
   }
-  return code.toUpperCase();
+  return builtInNames[lower] ?? code.toUpperCase();
 }
 
 export function displayLabel(dimension: DiscoverFilterKey, value: string): string {

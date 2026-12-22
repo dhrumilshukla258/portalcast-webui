@@ -13,6 +13,8 @@
 //   .no-atprop     no @property (Chrome < 85): Tailwind's starting values for its --tw-*
 //                  variables (gradient stops, shadows, borders...). Tailwind's own fallback block
 //                  only targets old Safari and Firefox; without it gradients and shadows vanish.
+//   @supports not  no min() / max() / clamp() (Chrome < 79): the declaration again with one of
+//                  the values (min: the last, the fixed one; max and clamp: the first).
 // Also, for everyone: logical properties (padding-inline, margin-block-start, inset...) get their
 // physical twins first, identical in a left-to-right page; Lightning CSS does not lower them when
 // the value has a var(), which Tailwind's spacing always does. And 100dvh/svh get 100vh first.
@@ -249,13 +251,27 @@ function physical(decl) {
   return null;
 }
 
+const MATH = /\b(min|max|clamp)\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)/;
+/** `value` without min() / max() / clamp(). */
+export function withoutMath(value) {
+  let v = value;
+  for (let i = 0; i < 20 && MATH.test(v); i++) {
+    v = v.replace(MATH, (_, fn, args) => {
+      const a = splitTop(args, (c) => c === ',').map((x) => x.trim());
+      const one = fn === 'min' ? a[a.length - 1] : a[0];
+      return /\s[-+*/]\s/.test(one) ? `calc(${one})` : one;
+    });
+  }
+  return v;
+}
+
 /** A CSS escape backslash (`.sm\:flex-row`), kept out of template literals. */
 const BS = String.fromCharCode(92);
 
 export default function legacyFallbacks() {
   return {
     postcssPlugin: 'portalcast-legacy-fallbacks',
-    OnceExit(root, { Rule, Declaration, parse: postcssParse }) {
+    OnceExit(root, { AtRule, Rule, Declaration, parse: postcssParse }) {
       const added = [];
       let hasGap = false;
       const finishLogical = () => {
@@ -285,6 +301,24 @@ export default function legacyFallbacks() {
 
         const decls = {};
         rule.each((n) => { if (n.type === 'decl') decls[n.prop] = n; });
+
+        // min() / max() / clamp()
+        const math = [];
+        rule.each((n) => { if (n.type === 'decl' && MATH.test(n.value)) math.push(n); });
+        if (math.length) {
+          const plain = sels.flatMap((s) => {
+            if (!/:where\(|:is\(/.test(s)) return [s];
+            const l = lowerSelector(s);
+            return l === false ? [] : l.map((x) => gate('no-where', x));
+          });
+          if (plain.length) {
+            const at = new AtRule({ name: 'supports', params: 'not (width: min(1px, 2px))' });
+            const clone = new Rule({ selectors: plain });
+            for (const n of math) clone.append(n.clone({ value: withoutMath(n.value) }));
+            at.append(clone);
+            added.push([rule, at]);
+          }
+        }
 
         // translate / scale / rotate -> transform
         if (decls.translate || decls.scale || decls.rotate) {

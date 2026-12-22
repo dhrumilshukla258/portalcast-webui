@@ -18,6 +18,8 @@ import type { MediaItem } from '@/types';
 import { isTvApp } from '@/utils/helpers';
 import { DISCOVER } from '@/copy';
 import { filterLine } from '@/utils/discoverFilterText';
+// eslint-disable-next-line react-refresh/only-export-components
+export { languageNamesReady } from '@/utils/discoverFilterText';
 import TvHero from '@/tv/TvHero';
 import { TvFocusedItemContext } from '@/tv/TvHeroContext';
 

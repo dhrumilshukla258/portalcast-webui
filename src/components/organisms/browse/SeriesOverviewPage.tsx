@@ -70,7 +70,7 @@ const SeriesOverviewPage: React.FC<SeriesOverviewPageProps> = ({
   useEffect(() => {
     if (!hasMoreEpisodes || loadingEpisodes) return;
     const sentinel = loadMoreSentinelRef.current;
-    if (!sentinel) return;
+    if (!sentinel || typeof IntersectionObserver === 'undefined') return;
 
     const observer = new IntersectionObserver(
       (entries) => {

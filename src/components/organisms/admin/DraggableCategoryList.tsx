@@ -44,8 +44,9 @@ export const DraggableCategoryList: React.FC<DraggableCategoryListProps> = ({
     const mq = window.matchMedia('(hover: none) and (pointer: coarse)');
     setIsTouchDevice(mq.matches);
     const onChange = (e: MediaQueryListEvent) => setIsTouchDevice(e.matches);
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
+    // Not addEventListener: Safari 14.
+    mq.addListener(onChange);
+    return () => mq.removeListener(onChange);
   }, []);
 
   const rowRefs = useRef<Map<string, HTMLDivElement>>(new Map());

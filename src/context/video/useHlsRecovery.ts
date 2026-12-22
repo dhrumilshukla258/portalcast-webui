@@ -163,13 +163,18 @@ export function useHlsRecovery(
           }
         } catch {
           // Try with GET and a short timeout
+          // Not AbortSignal.timeout(): Chrome 103, Safari 16.
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 2000);
           try {
-            const response = await authFetch(streamUrl, { signal: AbortSignal.timeout(2000) });
+            const response = await authFetch(streamUrl, { signal: controller.signal });
             if (response.status === 404) {
               is404 = true;
             }
           } catch (err) {
             console.error('[VideoPlayer] Fetch check for 404 failed:', err);
+          } finally {
+            clearTimeout(timer);
           }
         }
       }

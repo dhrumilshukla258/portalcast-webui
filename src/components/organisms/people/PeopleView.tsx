@@ -96,7 +96,7 @@ const PeopleView: React.FC<PeopleViewProps> = ({ sectionChips, kind = 'all', onC
   const sentinel = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = sentinel.current;
-    if (!el || !hasMore) return;
+    if (!el || !hasMore || typeof IntersectionObserver === 'undefined') return;
     const io = new IntersectionObserver((entries) => {
       if (entries.some((e) => e.isIntersecting) && !loading) void load(role, pages.length + 1);
     }, { rootMargin: '600px' });

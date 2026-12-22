@@ -14,7 +14,7 @@ needs = ["linux"]
 toolchains = ["node", "portalcast-webui-npm"]
 path = ["${toolchain.node}/bin"]  # node, npm, npx
 build = ["npx tsc -b", "npx vite build"]
-test.host = ["node --test tests/noCdn.test.mjs tests/sharedCases.test.mjs tests/progressWriter.test.mjs tests/preferenceChanger.test.mjs tests/tokenRefresh.test.mjs"]
+test.host = ["node --test tests/noCdn.test.mjs tests/sharedCases.test.mjs tests/progressWriter.test.mjs tests/preferenceChanger.test.mjs tests/tokenRefresh.test.mjs tests/languageNames.test.mjs tests/legacyCss.test.mjs"]
 outputs = ["dist/**"]
 
 # node_modules stays on the worker between jobs; npm ci runs again only when

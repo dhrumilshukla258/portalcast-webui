@@ -62,7 +62,8 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
         // hls.js (vendor/hls.js, ~600 KB) is fetched only when an HLS source plays, not by every
         // first visit; the CacheFirst rule below keeps it after that (its name carries a hash).
-        globIgnores: ['**/assets/hls-*.js'],
+        // Neither are the language names only browsers without Intl.DisplayNames load.
+        globIgnores: ['**/assets/hls-*.js', '**/assets/languageNames-*.js'],
         cleanupOutdatedCaches: true,
         skipWaiting: true,
         clientsClaim: true,

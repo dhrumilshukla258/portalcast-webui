@@ -29,7 +29,8 @@ function titleMotion() {
   };
 }
 
-const reducedMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+/** Also where elements cannot be animated (before Safari 13.1). */
+const reducedMotion = () => !('animate' in Element.prototype) || !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 /** Scale around the card's centre from the card's width; without a card, a slight zoom. */
 const motionFrom = (o: CardOrigin | null) => ({
