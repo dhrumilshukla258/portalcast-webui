@@ -195,8 +195,11 @@ export function useConfigTabActions() {
       toast.success(
         response.message || 'Configuration updated successfully'
       );
-    } catch {
-      toast.error('Error updating configuration');
+    } catch (err) {
+      // The server says what has to be typed in again.
+      const said = (err as { response?: { data?: { error?: string } } })
+        ?.response?.data?.error;
+      toast.error(said || 'Error updating configuration');
     }
   };
 

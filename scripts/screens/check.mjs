@@ -459,9 +459,7 @@ async function toHome(p) {
   await p.click('tab "Home"', 'Home').catch(() => {});
   const ok = await p.ev(`__t.waitUntil(${JSON.stringify(HOME_SIGN)}, ${scaled(2500)})`, true).catch(() => false);
   if (!ok) { // stuck somewhere: start the page again
-    await p.cdp.send('Page.navigate', { url: `${ORIGIN}/#/` });
-    await p.cdp.send('Page.reload');
-    await p.waitFor('Home after a reload', HOME_SIGN, 6000);
+    await afterReload(p);
   }
 }
 
@@ -669,7 +667,8 @@ const FLOW_SESSIONS = {
     const S = serverOf(p.ctx);
     await p.open(true);
     await flow(p, 'next-episode', async () => {
-      await toHome(p);
+      await p.go('#/');
+      await p.waitFor('Home', HOME_SIGN, 6000);
       await p.click('Series', 'Series');
       await p.clickCard(SIGNS.series);
       await p.waitFor('the episodes', `__t.text(${JSON.stringify(SIGNS.episode)})`, 6000);

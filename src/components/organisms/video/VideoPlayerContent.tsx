@@ -257,6 +257,13 @@ const VideoPlayerContent: React.FC = () => {
           ref={playerRef}
           onProviderChange={onProviderChange}
           onCanPlay={handleCanPlay}
+          onAutoPlayFail={() => {
+            // Vidstack does not start a video by itself on a device set to
+            // less motion. Here somebody asked for it: start it, once.
+            if (!matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+            // After Vidstack has noted that its own try is over.
+            window.setTimeout(() => playerRef.current?.play().catch(() => {}));
+          }}
           onVolumeChange={handleVolumeChange}
           onTimeUpdate={handleTimeUpdate}
           onError={handleError}
