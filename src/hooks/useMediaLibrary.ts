@@ -11,6 +11,7 @@ import { getSeries, getSeriesCategories } from '@/api/endpoints/series';
 import { getEPG, getEPGWindow } from '@/api/endpoints/epg';
 import { clearUserProgress, getUserProgress } from '@/api/endpoints/user';
 import { progressViewer } from '@/api/progress';
+import { FAVORITES } from '@/copy';
 import type { ProgressRecord } from '@/api/types/user';
 import type { MediaItem, ContextType, EPG_List, ChannelGroup } from '@/types';
 import type { PaginatedResponse } from '@/api/types/channels';
@@ -89,7 +90,7 @@ function mergePageResults(
 }
 
 export function useMediaLibrary(isDetailOpen: boolean = false) {
-  const { user, updatePreferences } = useAuth();
+  const { user, updatePreferences, changePreferences } = useAuth();
   const [context, setContext] = useState<ContextType>(initialContext);
   const [items, setItems] = useState<MediaItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -572,23 +573,34 @@ export function useMediaLibrary(isDetailOpen: boolean = false) {
     [loading, totalItemsCount, items, context, fetchData]
   );
 
+  const favoriteTurn = useRef(0);
   const toggleFavorite = useCallback(
     (item: MediaItem) => {
       if (!item?.id) return;
       const wasFavorite = favorites.includes(item.id);
-      const newFavs = wasFavorite
-        ? favorites.filter((id) => id !== item.id)
-        : [...favorites, item.id];
+      const turned = (ids: string[], on: boolean) => {
+        const others = ids.filter((id) => id !== item.id);
+        return on ? [...others, item.id] : others;
+      };
 
-      setFavorites(newFavs);
-      updatePreferences({ favorites: newFavs });
+      const mine = (favoriteTurn.current += 1);
+      setFavorites((ids) => turned(ids, !wasFavorite));
+      void changePreferences((now) => ({ favorites: turned(now.favorites || [], !wasFavorite) })).then((saved) => {
+        if (saved) {
+          // Not under a later click.
+          if (favoriteTurn.current === mine) setFavorites(saved.favorites || []);
+          return;
+        }
+        setFavorites((ids) => turned(ids, wasFavorite));
+        toast.error(FAVORITES.notSaved);
+      });
       if (wasFavorite) {
         toast.info(`Removed ${item.name || 'Channel'} from favorites`);
       } else {
         toast.success(`Added ${item.name || 'Channel'} to favorites`);
       }
     },
-    [favorites, updatePreferences]
+    [favorites, changePreferences]
   );
 
   const handleContentTypeChange = useCallback(
@@ -684,13 +696,12 @@ export function useMediaLibrary(isDetailOpen: boolean = false) {
 
   const addToRecentChannels = useCallback((item: MediaItem) => {
     if (!item?.id) return;
-    setRecentChannels((prev) => {
-      const filtered = prev.filter((id) => id !== item.id);
-      const updated = [item.id, ...filtered].slice(0, 20);
-      updatePreferences({ recentChannels: updated });
-      return updated;
+    const withFirst = (ids: string[]) => [item.id, ...ids.filter((id) => id !== item.id)].slice(0, 20);
+    setRecentChannels(withFirst);
+    void changePreferences((now) => ({ recentChannels: withFirst(now.recentChannels || []) })).then((saved) => {
+      if (saved) setRecentChannels(saved.recentChannels || []);
     });
-  }, [updatePreferences]);
+  }, [changePreferences]);
 
   useInfiniteScroll({
     items,

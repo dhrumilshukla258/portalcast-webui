@@ -92,7 +92,8 @@ function matchChannels(all: MediaItem[], query: string): MediaItem[] {
 
 interface SearchViewProps {
   recentSearches: string[];
-  onRecentSearchesChange: (list: string[]) => void;
+  /** Made from the account's own list, which this page may not have. */
+  onRecentSearchesChange: (change: (now: string[]) => string[]) => void;
   /** One version: open it (isSeries says which page). */
   onOpenTitle: (item: MediaItem, isSeries: boolean) => void;
   /** Several versions: ask which one. */
@@ -131,7 +132,7 @@ const SearchView: React.FC<SearchViewProps> = ({ recentSearches, onRecentSearche
     const t = term.trim();
     if (t.length < MIN_CHARS) return;
     const next = cleanRecentSearches([t, ...recentSearches]);
-    if (next.join('\u0000') !== recentSearches.join('\u0000')) onRecentSearchesChange(next);
+    if (next.join('\u0000') !== recentSearches.join('\u0000')) onRecentSearchesChange((now) => cleanRecentSearches([t, ...now]));
   }, [recentSearches, onRecentSearchesChange]);
 
   const run = useCallback(async (term: string) => {
@@ -254,7 +255,7 @@ const SearchView: React.FC<SearchViewProps> = ({ recentSearches, onRecentSearche
         <RecentSearches
           recent={recentSearches}
           onPick={(t) => { setQuery(t); run(t); }}
-          onRemove={(t) => onRecentSearchesChange(recentSearches.filter((s) => s !== t))}
+          onRemove={(t) => onRecentSearchesChange((now) => now.filter((s) => s !== t))}
         />
       ) : error ? (
         <p className="py-10 text-center text-fg-muted">Search failed. Check the connection and try again.</p>

@@ -9,7 +9,7 @@ export function useCategorySelector(
   onSelectCategory: (categoryId: string, categoryTitle: string) => void,
   setShowAllOverlay: (show: boolean) => void
 ) {
-  const { user, updatePreferences } = useAuth();
+  const { user, changePreferences } = useAuth();
   const [searchQuery, setSearchQuery] = useState('');
 
   const key = `${providerKey}_${contentType}`;
@@ -60,10 +60,9 @@ export function useCategorySelector(
   }, [categories, customOrder]);
 
   const handleReorder = async (orderedIds: string[]) => {
-    const currentOrderRecord = user?.preferences?.categoryOrder || {};
-    await updatePreferences({
-      categoryOrder: { ...currentOrderRecord, [key]: orderedIds },
-    });
+    await changePreferences((now) => ({
+      categoryOrder: { ...(now.categoryOrder || {}), [key]: orderedIds },
+    }));
   };
 
   // Determine what is listed "outside" (the horizontal bar)
@@ -92,47 +91,24 @@ export function useCategorySelector(
     e.stopPropagation();
     if (catId === '*') return; // Cannot pin/unpin 'ALL'
 
-    let newPinned: string[];
-    if (pinnedIds.includes(catId)) {
-      newPinned = pinnedIds.filter((id: string) => id !== catId);
-    } else {
-      newPinned = [...pinnedIds, catId];
-    }
-
-    const currentPinnedRecord = user?.preferences?.pinnedCategories || {};
-    await updatePreferences({
-      pinnedCategories: {
-        ...currentPinnedRecord,
-        [key]: newPinned,
-      },
+    const unpin = pinnedIds.includes(catId);
+    await changePreferences((now) => {
+      const pinned = (now.pinnedCategories?.[key] || []).filter((id) => id !== catId);
+      return { pinnedCategories: { ...(now.pinnedCategories || {}), [key]: unpin ? pinned : [...pinned, catId] } };
     });
   };
 
   // Select category
   const handleSelect = (catId: string, catTitle: string) => {
-    const updatedLastSelected = {
-      ...(user?.preferences?.lastSelectedCategory || {}),
-      [key]: catId,
-    };
-    const updatedLastSelectedTitle = {
-      ...(user?.preferences?.lastSelectedCategoryTitle || {}),
-      [key]: catTitle,
-    };
-
-    let updatedRecentCategories = user?.preferences?.recentCategories || {};
-    if (catId !== '*') {
-      const currentRecents = updatedRecentCategories[key] || [];
-      const newRecents = [catId, ...currentRecents.filter((id) => id !== catId)].slice(0, 5);
-      updatedRecentCategories = {
-        ...updatedRecentCategories,
-        [key]: newRecents,
+    void changePreferences((now) => {
+      const recent = now.recentCategories || {};
+      return {
+        lastSelectedCategory: { ...(now.lastSelectedCategory || {}), [key]: catId },
+        lastSelectedCategoryTitle: { ...(now.lastSelectedCategoryTitle || {}), [key]: catTitle },
+        recentCategories: catId === '*'
+          ? recent
+          : { ...recent, [key]: [catId, ...(recent[key] || []).filter((id) => id !== catId)].slice(0, 5) },
       };
-    }
-
-    updatePreferences({
-      lastSelectedCategory: updatedLastSelected,
-      lastSelectedCategoryTitle: updatedLastSelectedTitle,
-      recentCategories: updatedRecentCategories,
     });
     onSelectCategory(catId, catTitle);
     setShowAllOverlay(false);
@@ -140,13 +116,9 @@ export function useCategorySelector(
   };
 
   const handleClearAllPins = async () => {
-    const currentPinnedRecord = user?.preferences?.pinnedCategories || {};
-    await updatePreferences({
-      pinnedCategories: {
-        ...currentPinnedRecord,
-        [key]: [],
-      },
-    });
+    await changePreferences((now) => ({
+      pinnedCategories: { ...(now.pinnedCategories || {}), [key]: [] },
+    }));
   };
 
   return {

@@ -69,7 +69,7 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
   const ThemedHeader = usePart('Header', Header);
   const AppHeader = isTizen ? TvHeader : ThemedHeader;
   const AppHero = usePart('Hero', ContinueHero);
-  const { user, updatePreferences } = useAuth();
+  const { user, changePreferences } = useAuth();
   // Cleaned for display too, so fragments saved by older builds disappear at once.
   const recentSearches = useMemo(() => cleanRecentSearches(user?.preferences?.recentSearches || []), [user?.preferences?.recentSearches]);
   const [detailItem, setDetailItem] = useState<MediaItem | null>(null);
@@ -442,8 +442,9 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
     if (playChannel(channel)) handleContentTypeChangeRaw('tv', false);
   }, [playChannel, handleContentTypeChangeRaw]);
   const setRecentSearches = useCallback(
-    (list: string[]) => updatePreferences({ recentSearches: list }),
-    [updatePreferences]
+    (change: (now: string[]) => string[]) =>
+      void changePreferences((now) => ({ recentSearches: change(now.recentSearches || []) })),
+    [changePreferences]
   );
 
   // Stable reference instead of an inline arrow literal at the JSX call

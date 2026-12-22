@@ -28,7 +28,7 @@ export function useChannelListNav({
   onChannelSelect,
   onBack,
 }: UseChannelListNavArgs) {
-  const { user, updatePreferences } = useAuth();
+  const { user, changePreferences } = useAuth();
 
   const findInitialIndexes = useCallback(() => {
     if (!currentItemId) {
@@ -187,18 +187,15 @@ export function useChannelListNav({
         // localStorage unavailable — selection just won't survive a remount
       }
       if (user) {
-        updatePreferences({
-          lastSelectedTvGroup: {
-            ...(user.preferences?.lastSelectedTvGroup || {}),
-            [providerKey]: String(group.id),
-          },
-        });
+        void changePreferences((now) => ({
+          lastSelectedTvGroup: { ...(now.lastSelectedTvGroup || {}), [providerKey]: String(group.id) },
+        }));
       }
       if (isMobile) {
         setShowChannelsList(true);
       }
     },
-    [isMobile, providerKey, user, updatePreferences]
+    [isMobile, providerKey, user, changePreferences]
   );
 
   // Persists which channel was picked so it survives the unmount/remount
@@ -220,18 +217,15 @@ export function useChannelListNav({
         // localStorage unavailable — selection just won't survive a remount
       }
       if (user) {
-        updatePreferences({
-          lastSelectedTvChannel: {
-            ...(user.preferences?.lastSelectedTvChannel || {}),
-            [providerKey]: String(channel.id),
-          },
-        });
+        void changePreferences((now) => ({
+          lastSelectedTvChannel: { ...(now.lastSelectedTvChannel || {}), [providerKey]: String(channel.id) },
+        }));
       }
       setFocusedChannelIndex(index);
       setFocusedColumn('channels');
       onChannelSelect(channel);
     },
-    [onChannelSelect, providerKey, user, updatePreferences]
+    [onChannelSelect, providerKey, user, changePreferences]
   );
 
   const handleKeyDown = useCallback(

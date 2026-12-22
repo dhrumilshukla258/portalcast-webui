@@ -55,7 +55,7 @@ export function useAppNavigation(
   onSetVariantPicker?: (item: MediaItem | null, options: MediaItem[]) => void,
   onSetContentType?: (type: 'movie' | 'series' | 'tv') => void
 ) {
-  const { user, updatePreferences } = useAuth();
+  const { changePreferences } = useAuth();
 
   const [streamUrl, setStreamUrl] = useState<string | null>(null);
   // What is playing, which is not always the open library tab: Home, Continue Watching,
@@ -332,17 +332,14 @@ export function useAppNavigation(
         channelUrl = `${channelUrl}&start_time=${startTime}&end_time=${endTime}`;
       }
 
-      updatePreferences({
-        lastSelectedCategory: {
-          ...(user?.preferences?.lastSelectedCategory || {}),
-          lastPlayedTvChannelId: item.id.toString(),
-        },
-      });
+      void changePreferences((now) => ({
+        lastSelectedCategory: { ...(now.lastSelectedCategory || {}), lastPlayedTvChannelId: item.id.toString() },
+      }));
       addToRecentChannels(item);
       openPlayer('tv', item, channelUrl, channelUrl);
       return true;
     },
-    [addToRecentChannels, openPlayer, updatePreferences, user?.preferences?.lastSelectedCategory]
+    [addToRecentChannels, openPlayer, changePreferences]
   );
 
   // A title (episode or movie). Channels go through playChannel.

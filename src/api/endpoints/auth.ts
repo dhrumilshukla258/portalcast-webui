@@ -41,12 +41,12 @@ export const loginWithJellyfin = async (
   ).data;
 
 export const getUserProfile = async (): Promise<User> =>
-  (await api.get<User>('/user/profile')).data;
+  (await api.get<User>('/user/profile', { timeoutMs: 15_000 })).data;
 
 export const updateUserPreferences = async (
   newPrefs: Partial<User['preferences']>
 ): Promise<UpdatePreferencesResponse> =>
-  (await api.put<UpdatePreferencesResponse>('/user/preferences', newPrefs)).data;
+  (await api.put<UpdatePreferencesResponse>('/user/preferences', newPrefs, { timeoutMs: 15_000 })).data;
 
 export const syncUserProgress = async (
   mediaId: string,

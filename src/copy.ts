@@ -39,6 +39,11 @@ export const DISCOVER = {
   couldntOpen: (title: string) => `Couldn't open "${title}"`,
 } as const;
 
+/** Favourite channels. */
+export const FAVORITES = {
+  notSaved: "Couldn't update favourites",
+} as const;
+
 /** Continue Watching: opening a show whose next episode was not known yet. */
 export const CONTINUE = {
   allWatched: "You've watched every episode.",

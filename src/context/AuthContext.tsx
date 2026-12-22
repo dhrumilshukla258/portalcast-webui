@@ -1,4 +1,5 @@
 import { endProgress } from '@/api/progress';
+import { createPreferenceChanger } from '@/utils/preferenceChanger';
 import { clearSnapshots } from '@/utils/startSnapshot';
 import React, {
   createContext,
@@ -37,6 +38,10 @@ interface AuthContextType {
   updatePreferences: (
     newPrefs: Partial<User['preferences']>
   ) => Promise<User['preferences']>;
+  /** For lists and maps, made from the account's own (utils/preferenceChanger.ts); null: not saved. */
+  changePreferences: (
+    make: (now: User['preferences']) => Partial<User['preferences']>
+  ) => Promise<User['preferences'] | null>;
   syncProgress: (
     mediaId: string,
     progress: number,
@@ -80,18 +85,41 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     };
   }, []);
 
+  const [preferenceChanger] = useState(() =>
+    createPreferenceChanger<User['preferences']>({
+      read: async () => (await getUserProfile()).preferences || {},
+      save: async (patch) => {
+        const { preferences } = await updateUserPreferences(patch);
+        if (!preferences) throw new Error('Preferences not saved');
+        setUser((prev) => {
+          if (!prev) return prev;
+          const next = { ...prev, preferences };
+          authStorage.set('auth_user', JSON.stringify(next));
+          return next;
+        });
+        return preferences;
+      },
+    })
+  );
+  const changePreferences = useCallback<AuthContextType['changePreferences']>(
+    (make) => (token ? preferenceChanger.change(make) : Promise.resolve(null)),
+    [token, preferenceChanger]
+  );
+
   const refreshProfile = useCallback(async () => {
     if (!token) return;
     try {
+      const since = preferenceChanger.turn();
       const profile = await getUserProfile();
       if (profile) {
         setUser(profile);
+        preferenceChanger.seen(profile.preferences || {}, since);
         authStorage.set('auth_user', JSON.stringify(profile));
       }
     } catch (error) {
       console.error('Failed to refresh user profile:', error);
     }
-  }, [token]);
+  }, [token, preferenceChanger]);
 
   useEffect(() => {
     const initializeAuth = async () => {
@@ -205,15 +233,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     clearResponseCache();
     // The saved Home and progress of this user go too (utils/startSnapshot.ts).
     endProgress(signedOut);
+    preferenceChanger.forget();
     clearSnapshots();
 
     window.location.hash = '/home';
-  }, []);
+  }, [preferenceChanger]);
   const logout = useCallback(() => endSession(true), [endSession]);
 
   const updatePreferences = useCallback(async (newPrefs: Partial<User['preferences']>) => {
     if (!token || !user) return {};
     try {
+      const since = preferenceChanger.turn();
       const data = await updateUserPreferences(newPrefs);
       if (data?.preferences) {
         const updatedUser = {
@@ -221,6 +251,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
           preferences: data.preferences,
         };
         setUser(updatedUser);
+        preferenceChanger.seen(data.preferences, since);
         authStorage.set('auth_user', JSON.stringify(updatedUser));
         return data.preferences;
       }
@@ -228,7 +259,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       console.error('Failed to sync preferences:', error);
     }
     return user?.preferences || {};
-  }, [token, user]);
+  }, [token, user, preferenceChanger]);
 
   const syncProgress = useCallback(async (
     mediaId: string,
@@ -244,6 +275,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   }, [token]);
 
 
+
+  // Tabs share the token: another one signed in as somebody else, or out. What this one still has to
+  // store must not go out with that token.
+  useEffect(() => {
+    if (!user) return;
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== 'auth_user' && event.key !== null) return;
+      let now: User | null = null;
+      try {
+        now = JSON.parse(authStorage.get('auth_user') || 'null');
+      } catch {
+        // Unreadable: as signed out.
+      }
+      if (now?.id === user.id) return;
+      endProgress(false);
+      preferenceChanger.forget();
+      window.location.reload();
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [user, preferenceChanger]);
 
   // Listen to token expiry event from API client
   useEffect(() => {
@@ -269,6 +321,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       loginWithJellyfin,
       logout,
       updatePreferences,
+      changePreferences,
       syncProgress,
       isLoggedIn: !!token,
       refreshProfile,
@@ -283,6 +336,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       loginWithJellyfin,
       logout,
       updatePreferences,
+      changePreferences,
       syncProgress,
       refreshProfile,
     ]
