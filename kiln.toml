@@ -59,7 +59,7 @@ npm_config_audit = "false"
 npm_config_fund = "false"
 
 # Before a release, not with every change: builds the bundle and looks at every main screen in headless
-# Chrome at five sizes (scripts/screens/check.mjs). Ask for it as a test job (`kiln submit --test`).
+# Chrome at six sizes (scripts/screens/check.mjs). Ask for it as a test job (`kiln submit --test`).
 # The pictures come back as outputs; on a failed job as fail_outputs.
 [platform.screens]
 needs = ["linux"]

@@ -17,6 +17,11 @@ const clean = (s: unknown) => {
   return t && t !== '-' && t !== 'No description available' ? t : '';
 };
 
+const ART_MASK = (() => {
+  const image = 'linear-gradient(90deg, transparent 0%, rgba(0,0,0,0.25) 30%, #000 60%), linear-gradient(0deg, transparent 0%, #000 45%)';
+  return { WebkitMaskImage: image, WebkitMaskComposite: 'source-in', maskImage: image, maskComposite: 'intersect' } as React.CSSProperties;
+})();
+
 /**
  * The TV apps' hero (design-system.md, Hero): the title the remote is on, on its backdrop at the
  * right faded into the page from the left and the bottom; its name, a meta line, the overview
@@ -44,11 +49,9 @@ const TvHero: React.FC<{ item: MediaItem | null; children?: React.ReactNode }> =
   return (
     <div className="relative h-full overflow-hidden">
       {art && failed !== art && (
-        <div key={art} className="tv-fade-in absolute inset-y-0 right-0 w-[72%]">
+        <div key={art} className="tv-fade-in absolute inset-y-0 right-0 w-[72%]" style={ART_MASK}>
           <img src={downsize(art, 'w1280')} alt="" className="h-full w-full object-cover" onError={() => setFailed(art)} />
-          {/* Faded into the page: from the left (to 60 % of the picture) and from the bottom. */}
-          <div className="absolute inset-0" style={{ background: 'linear-gradient(90deg, var(--color-page) 0%, var(--tv-shade-75) 30%, var(--tv-shade-0) 60%)' }} />
-          <div className="absolute inset-0" style={{ background: 'linear-gradient(0deg, var(--color-page) 0%, var(--tv-shade-0) 45%)' }} />
+          {/* Faded into the page by a mask (not a page-coloured overlay, whose edge shows): from the left and the bottom. */}
         </div>
       )}
       <div className="relative z-10 flex h-full flex-col px-12">

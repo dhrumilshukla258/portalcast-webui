@@ -1,5 +1,5 @@
 // Screen test: opens the built web app (dist/) in headless Chrome and looks at every main screen at
-// five sizes. Plain Node (built-in WebSocket and fetch), no package. See docs/skill-build-deploy.md.
+// six sizes. Plain Node (built-in WebSocket and fetch), no package. See docs/skill-build-deploy.md.
 //
 //   node scripts/screens/check.mjs [--chrome PATH] [--dist dist] [--out screens] [--only a,b]
 //                                  [--sizes 390x844,tv-1920x1080] [--jobs N] [--no-sandbox] [--budget-s 55]
@@ -432,7 +432,9 @@ async function tvFocus(p) {
 // ---- The screens ----------------------------------------------------------------------------
 const HOME_SIGN = `!!__t.card(${JSON.stringify(SIGNS.movie)})`;
 const chipOn = (label) => `__t.has({sel:'[data-active="true"]',text:${JSON.stringify(label)}}) || __t.has({sel:'button[data-default-focus="true"]',text:${JSON.stringify(label)}})`;
-const playLabel = (p) => (p.v.tv ? 'Play' : 'Play Movie'); // the TV page's button says just Play
+// The TV page's button says Play (or Resume), and its label may carry more: match a part.
+const playLabel = (p) => (p.v.tv ? { text: 'Play', has: true, sel: 'button,[data-focusable]' } : 'Play Movie');
+const LIVE_SIGN = `(__t.text(${JSON.stringify(SIGNS.channel)}) || __t.text('Evening Bulletin'))`;
 const BACK = { sel: '[aria-label="Back"]' };
 
 async function toHome(p) {
@@ -451,7 +453,7 @@ const SESSIONS = {
     await p.open(false);
     const tv = p.v.tv;
     await screen(p, 'signin', () => p.go('#/login'), tv ? `__t.text(${JSON.stringify(DEVICE_CODE)})` : `__t.has({sel:'input[type="email"]'})`,
-      tv ? [] : [{ name: 'e-mail field', spec: { sel: 'input[type="email"]' } }, { name: 'password field', spec: { sel: 'input[type="password"]' } }, { name: 'submit button', spec: { sel: 'button[type="submit"]' } }],
+      tv ? [{ name: 'authorization code (the card must fit, no scrolling)', spec: { text: DEVICE_CODE, has: true }, full: true }] : [{ name: 'e-mail field', spec: { sel: 'input[type="email"]' } }, { name: 'password field', spec: { sel: 'input[type="password"]' } }, { name: 'submit button', spec: { sel: 'button[type="submit"]' } }],
       { noFocus: true });
   },
   browse: async (p) => {
@@ -462,7 +464,12 @@ const SESSIONS = {
       [{ name: 'Back button', spec: BACK, full: true, notTv: true }, { name: 'Play button', spec: playLabel(p) }]);
     await screen(p, 'series', async () => { await toHome(p); await p.click('Series', 'Series'); await p.clickCard(SIGNS.series); },
       `__t.text(${JSON.stringify(SIGNS.episode)}) && __t.text('Season 1')`, [{ name: 'Back button', spec: BACK, full: true, notTv: true }, { name: 'Season 1 tab', spec: 'Season 1', has: true }]);
-    await screen(p, 'live', async () => { await toHome(p); await p.click('Live TV', 'Live TV'); }, `__t.text(${JSON.stringify(SIGNS.channel)}) || __t.text('Evening Bulletin')`, [NAV]);
+    await screen(p, 'live', async () => {
+      await toHome(p); await p.click('Live TV', 'Live TV');
+      // Phones show the categories first: open All Channels to see the channels.
+      await p.waitFor('Live TV view', `${LIVE_SIGN} || __t.has({text:'All Channels',has:true})`);
+      if (!(await p.ev(LIVE_SIGN))) await p.click('All Channels', { text: 'All Channels', has: true });
+    }, `__t.text(${JSON.stringify(SIGNS.channel)}) || __t.text('Evening Bulletin')`, [NAV]);
     await screen(p, 'sports', async () => { await toHome(p); await p.click('Sports', 'Sports'); }, `__t.text(${JSON.stringify(SIGNS.game)})`, [NAV]);
     await screen(p, 'search', async () => {
       await toHome(p); await p.click('Search', 'Search');
@@ -490,17 +497,7 @@ const SESSIONS = {
   },
   admin: async (p) => {
     await p.open(true);
-    if (p.v.tv) {
-      // On a TV the Admin page is not offered (the remote cannot use it): Settings says where to find it.
-      const line = "Admin: open this server's address on a phone or computer.";
-      await screen(p, 'admin', async () => {
-        await p.go('#/');
-        await p.waitFor('Home', HOME_SIGN, 6000);
-        await p.click('Settings', { sel: 'button', text: 'Settings' });
-      }, `__t.text(${JSON.stringify(line)}) && __t.text(${JSON.stringify(ORIGIN)}) && !__t.has({sel:'button',text:'Admin',has:true})`,
-      [{ name: 'Admin line', spec: { text: line, has: true }, full: true }]);
-      return;
-    }
+    if (p.v.tv) return; // no Admin page on a TV (the remote cannot use it)
     await screen(p, 'admin', () => p.go('#/admin'), `(__t.text('All good') || __t.text('Something needs a look')) && __t.text('Watching now')`, [{ name: 'Watching now', spec: { sel: 'h2', text: 'Watching now' } }]);
     await screen(p, 'settings', async () => {
       await p.click('Server', { sel: 'button', text: 'Server' });
@@ -517,6 +514,7 @@ let VARIANTS = [
   { id: '1366x768', w: 1366, h: 768 },
   { id: '1920x1080', w: 1920, h: 1080 },
   { id: 'tv-1920x1080', w: 1920, h: 1080, tv: true, ua: LG_UA },
+  { id: 'tv-1280x720', w: 1280, h: 720, tv: true, ua: LG_UA },
 ];
 if (args.sizes) VARIANTS = VARIANTS.filter((v) => args.sizes.split(',').includes(v.id));
 

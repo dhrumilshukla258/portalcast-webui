@@ -60,8 +60,8 @@ export const Header: React.FC<HeaderProps> = React.memo(
     handleBack,
   }) => {
     const overlayActive = isDiscoverActive || isSearchActive || isMyListActive || isSportsActive || isPeopleActive || !!typedHome;
-    // Home covers its sections (Movies, Series, People: chips on the page) and their category browse.
-    const homeActive = isDiscoverActive || !!typedHome || isPeopleActive || (!overlayActive && contentType !== 'tv');
+    // Home covers People and Discover; Movies and Series have their own tab (typedHome), so only that tab is lit there.
+    const homeActive = (isDiscoverActive && !typedHome) || isPeopleActive || (!overlayActive && contentType !== 'tv');
     const { user, logout } = useAuth();
     const { activeUserCount } = useSocket();
     const navigate = useNavigate();

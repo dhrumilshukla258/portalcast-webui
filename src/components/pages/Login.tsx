@@ -234,10 +234,10 @@ export default function Login() {
 
   return (
     <div className="min-h-screen app-bg flex flex-col justify-center items-center px-4 font-sans text-fg-soft">
-      <div className="max-w-md w-full bg-panel border border-line rounded-3xl p-8 shadow-2xl flex flex-col items-center">
+      <div className={`${isTvApp() ? 'max-w-2xl p-6' : 'max-w-md p-8'} w-full bg-panel border border-line rounded-3xl shadow-2xl flex flex-col items-center`}>
 
         {/* Logo */}
-        <div className="flex items-center mb-6">
+        <div className={`flex items-center ${isTvApp() ? 'mb-3' : 'mb-6'}`}>
           <img
             src="/portalcast-logo.svg"
             className="w-28 sm:w-32 cursor-pointer"
@@ -455,7 +455,8 @@ export default function Login() {
 
             {deviceStatus === 'pending' && deviceFlow && (
               <div className="flex flex-col items-center w-full space-y-6">
-                {/* QR Code Container */}
+                {/* QR Code Container (on a TV the code stands beside it: the card must fit 1280x720) */}
+                <div className={isTvApp() ? 'flex w-full items-center justify-center gap-6' : 'flex w-full flex-col items-center space-y-6'}>
                 <div className="p-3 bg-page border border-line rounded-2xl shadow-inner">
                   {qrCodeUrl && (
                     <img
@@ -467,11 +468,12 @@ export default function Login() {
                 </div>
 
                 {/* User Authorization Code */}
-                <div className="text-center w-full bg-page border border-divider/80 rounded-2xl py-4">
+                <div className={`text-center ${isTvApp() ? 'flex-1' : 'w-full'} bg-page border border-divider/80 rounded-2xl py-4`}>
                   <div className="text-xs text-fg-subtle tracking-wider uppercase mb-1">Authorization Code</div>
                   <div className="text-3xl font-mono font-extrabold tracking-widest text-accent select-all">
                     {deviceFlow.userCode}
                   </div>
+                </div>
                 </div>
 
                 <div className="text-xs text-fg-subtle flex items-center space-x-1.5">

@@ -136,7 +136,7 @@ const Info: React.FC<{ item: MediaItem; details: TitleDetails | null; extraMeta?
           {meta.map((m, i) => (
             <React.Fragment key={i}>
               {i > 0 && <span className="mx-2 text-slate-500">·</span>}
-              {m.startsWith('★') ? <><span className="text-amber-400">★</span>{m.slice(1)}</> : m}
+              <span className="whitespace-nowrap">{m.startsWith('★') ? <><span className="text-amber-400">★</span>{m.slice(1)}</> : m}</span>
             </React.Fragment>
           ))}
         </p>
