@@ -30,7 +30,7 @@ Initial tab: `tv` in a TV app (`isTvApp()`), `web` otherwise. It is always `web`
 
 `startTVDeviceFlow()` posts `/auth/device/code` and gets `deviceCode`, `userCode`, `verificationUrl`. The QR code is drawn locally with the `qrcode` package, never by a third-party service, because the link holds a live pairing code. The `userCode` is shown under it.
 
-The hook polls `/auth/device/poll` every 4 seconds. On `authorized` it writes the tokens and user to `webPlatformAdapter.storage` and reloads the page, so `AuthProvider` initialises through its normal storage read. On `expired` it stops and offers "Generate new code" (the TV app's pairing words, `SIGN_IN` in `src/copy.ts`; a failed credentials sign-in says the TV app's sentences too, from `signInMessage` in `useLoginForm.ts`).
+The hook polls `/auth/device/poll` every 4 seconds. On `authorized` it writes the tokens and user to `webPlatformAdapter.storage` and reloads the page, so `AuthProvider` initialises through its normal storage read. On `expired` it stops and offers "Generate new code" (the TV app's pairing words, `SIGN_IN` in `src/copy.ts`; a failed credentials sign-in says the TV app's sentences too, from `signInMessage` in `useLoginForm.ts`). Where Google sign-in is offered, every wrong sign-in also shows `SIGN_IN.googleHint`: the server's answer does not say whether the account exists or has a password.
 
 The effect runs only while `activeTab === 'tv'` and the user is logged out; any other tab value clears the interval.
 

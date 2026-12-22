@@ -21,7 +21,6 @@ function signInMessage(err: unknown): string {
   if (status === 401) return SIGN_IN.wrongLogin;
   if (status === 403) return serverText || SIGN_IN.cantSignIn;
   if (status === 429) return SIGN_IN.tooManyAttempts;
-  if (status === 400) return 'Please login using Google Sign-In or contact support.';
   if (status === undefined && error instanceof TypeError) return SIGN_IN.cantReachServer;
   return serverText || SIGN_IN.wrongLogin;
 }

@@ -72,6 +72,8 @@ export const CONTINUE = {
 export const SIGN_IN = {
   enterBoth: 'Enter your email and password.',
   wrongLogin: 'Wrong email or password',
+  /** After any failed sign-in where Google is offered: it says nothing about the account. */
+  googleHint: 'If you signed up with Google, use the Google button.',
   cantSignIn: "Your account can't sign in right now.",
   tooManyAttempts: 'Too many attempts, wait 5 minutes',
   cantReachServer: "Can't reach the server. Check the address, the network, and that the server is running.",

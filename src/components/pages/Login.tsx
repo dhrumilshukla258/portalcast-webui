@@ -360,7 +360,12 @@ export default function Login() {
               {credsError && (
                 <div className="w-full bg-red-500/10 border border-red-500/20 rounded-2xl p-4 flex items-start space-x-3 text-left">
                   <ShieldAlert className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
-                  <span className="text-sm text-red-400 leading-snug">{credsError}</span>
+                  <span className="text-sm text-red-400 leading-snug">
+                    {credsError}
+                    {credsError === SIGN_IN.wrongLogin && !isSignUp && googleClientId && (
+                      <span className="block mt-1 text-fg-muted">{SIGN_IN.googleHint}</span>
+                    )}
+                  </span>
                 </div>
               )}
 
