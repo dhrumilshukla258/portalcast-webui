@@ -19,7 +19,6 @@ interface UseProgressTrackingArgs {
   rawStreamUrl?: string | null;
   episodes?: any[];
   onEpisodeSelect?: (item: any) => void;
-  onLoadMoreEpisodes?: () => Promise<void>;
   streamUrl?: string | null;
   resetRecoveryState: () => void;
   /** The viewer said where to start (a Continue Watching card, a cast). */
@@ -38,7 +37,6 @@ export function useProgressTracking({
   rawStreamUrl,
   episodes,
   onEpisodeSelect,
-  onLoadMoreEpisodes,
   streamUrl,
   resetRecoveryState,
   positionChosen,
@@ -47,7 +45,6 @@ export function useProgressTracking({
   // What is playing, for its progress: the file's id (a movie's own).
   const fileId = String(itemId || mediaId || '');
   const [showNextEpisodeButton, setShowNextEpisodeButton] = useState(false);
-  const [pendingNextIndex, setPendingNextIndex] = useState<number | null>(null);
 
   const episodeLookup = useEpisodeLookup(episodes, item);
 
@@ -201,40 +198,26 @@ export function useProgressTracking({
     completePlayback();
 
     if (episodes && episodes.length > 0 && item && onEpisodeSelect) {
-      const { episode: nextEp, stepIndex } = resolveAdjacentEpisode(episodeLookup, episodes, 1);
+      const { episode: nextEp } = resolveAdjacentEpisode(episodeLookup, episodes, 1);
       if (nextEp) {
         toast.info(EPISODES.playingNext(nextEp.name || nextEp.title || ''));
         onEpisodeSelect(nextEp);
-      } else if (stepIndex === episodes.length && onLoadMoreEpisodes) {
-        toast.info('Loading next episodes...');
-        setPendingNextIndex(stepIndex);
-        onLoadMoreEpisodes().catch((err) => {
-          console.error('Failed to load more episodes:', err);
-          setPendingNextIndex(null);
-        });
       }
     }
-  }, [episodes, item, onEpisodeSelect, onLoadMoreEpisodes, completePlayback, episodeLookup]);
+  }, [episodes, item, onEpisodeSelect, completePlayback, episodeLookup]);
 
   const playNextEpisode = useCallback(async () => {
     if (episodes && episodes.length > 0 && item && onEpisodeSelect) {
-      const { episode: nextEp, stepIndex } = resolveAdjacentEpisode(episodeLookup, episodes, 1);
+      const { episode: nextEp } = resolveAdjacentEpisode(episodeLookup, episodes, 1);
       if (nextEp) {
         // Only the end counts as watched; skipping on earlier keeps the place in this one.
         if (showNextEpisodeButton) completePlayback();
         else saveProgress();
         toast.info(EPISODES.playingNext(nextEp.name || nextEp.title || ''));
         onEpisodeSelect(nextEp);
-      } else if (stepIndex === episodes.length && onLoadMoreEpisodes) {
-        toast.info('Loading next episodes...');
-        setPendingNextIndex(stepIndex);
-        onLoadMoreEpisodes().catch((err) => {
-          console.error('Failed to load more episodes:', err);
-          setPendingNextIndex(null);
-        });
       }
     }
-  }, [episodes, item, onEpisodeSelect, onLoadMoreEpisodes, completePlayback, saveProgress, showNextEpisodeButton, episodeLookup]);
+  }, [episodes, item, onEpisodeSelect, completePlayback, saveProgress, showNextEpisodeButton, episodeLookup]);
 
   const playPrevEpisode = useCallback(() => {
     if (episodes && episodes.length > 0 && item && onEpisodeSelect) {
@@ -270,19 +253,6 @@ export function useProgressTracking({
       progressWriter.stop();
     };
   }, [contentType]);
-
-  // Autoplay next page of episodes once they finish loading (triggered by the
-  // onLoadMoreEpisodes calls above).
-  useEffect(() => {
-    if (pendingNextIndex !== null && episodes && pendingNextIndex < episodes.length) {
-      const nextEp = episodes[pendingNextIndex];
-      setPendingNextIndex(null);
-      if (nextEp && onEpisodeSelect) {
-        toast.info(EPISODES.playingNext(nextEp.name || nextEp.title || ''));
-        onEpisodeSelect(nextEp);
-      }
-    }
-  }, [episodes, pendingNextIndex, onEpisodeSelect]);
 
   return {
     showNextEpisodeButton,

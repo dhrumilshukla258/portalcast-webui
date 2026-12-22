@@ -313,6 +313,7 @@ class Page {
       if (p.type !== 'error') return;
       const msg = (p.args || []).map((a) => a.value ?? a.description ?? '').join(' ');
       if (/^API Error:|Failed to load resource/.test(msg)) return; // already counted as a request
+      if (this.ctx.expectedError?.test(msg)) return; // the story takes the server away
       this.problem(`console.error: ${msg}`.slice(0, 200));
     });
     await Promise.all([c.send('Page.enable'), c.send('Runtime.enable'), c.send('Log.enable').catch(() => {})]);
@@ -393,6 +394,13 @@ class Page {
   async clickCard(title) {
     await this.waitFor(`poster "${title}"`, `__t.card(${JSON.stringify(title)})`, 4000);
     await this.ev(`__t.clickCard(${JSON.stringify(title)})`);
+  }
+  /** The server tells the page something over its socket (the waiting poll is answered). */
+  async push(event, data) {
+    await waitNode(() => this.ctx.sioAcked && this.held.has('sio'), 5000, 'the page listens on its socket');
+    const answer = this.held.get('sio');
+    this.held.delete('sio');
+    await answer({ status: 200, type: 'text/plain; charset=UTF-8', body: `42${JSON.stringify([event, data])}` });
   }
   async key(key, code) {
     const base = { key, code: key, windowsVirtualKeyCode: code, nativeVirtualKeyCode: code };
@@ -643,7 +651,7 @@ const FLOW_SESSIONS = {
     });
   },
   // A film plays; the server refuses the link in the middle (403): it goes on at the same place with a
-  // new link. The invented server gives the first link 30 s, holds the next range (a jump to 40 s asks for it), and answers it 403.
+  // new link, also when the server is away the first time that one is asked for. The invented server gives the first link 30 s, holds the next range (a jump to 40 s asks for it), and answers it 403.
   'flow-refused': async (p) => {
     const S = serverOf(p.ctx); S.limitMedia = true;
     await p.open(true);
@@ -660,8 +668,10 @@ const FLOW_SESSIONS = {
       const refuse = p.held.get('media'); p.held.delete('media');
       await p.ev(`${VIDEO}.currentTime = 40`);
       const at = 40;
+      S.linkDown = 1;
       await refuse({ status: 403, type: 'text/plain', body: 'link refused' });
       await waitNode(() => S.proxy.some((x) => x.t === 'demo-media-2'), 8000, 'the film was asked for with a new link');
+      if (S.linkDown) throw new Error('the new link was not asked for while the server was away');
       await p.waitFor(`the film goes on at ${at} s`, `(function(){var v=${VIDEO};return !!v&&!v.error&&v.currentTime>=${at - 1};})()`, 3500);
       await noErrorToast(p);
     });
@@ -724,13 +734,118 @@ const FLOW_SESSIONS = {
       if (st.login || /login/.test(st.hash)) throw new Error(`sent to the sign-in page (${st.hash})`);
       if (st.typed !== 'copper') throw new Error(`the typed words were lost ("${st.typed}")`);
       await noErrorToast(p);
+      // The session ends while the account is being read: that late answer must not sign the viewer in again.
+      S.profileDelay = 700;
+      const asks = S.profileAsks;
+      await p.ev(`window.dispatchEvent(new Event('focus'))`);
+      await waitNode(() => S.profileAsks > asks, 3000, 'the account was asked for');
+      await p.ev(`window.dispatchEvent(new Event('auth-expired'))`);
+      await sleep(1000);
+      if (await p.ev(`localStorage.getItem('auth_user')`)) throw new Error('the last viewer is stored again after the session ended');
+    });
+  },
+  // Play is pressed, the link is slow, the viewer goes Back: nothing opens by itself, and another film opened
+  // meanwhile is the one that plays. Then the picture's size is changed twice, quickly: two saves, not an endless exchange.
+  'flow-late': async (p) => {
+    const S = serverOf(p.ctx);
+    await p.open(true);
+    await flow(p, 'late-answer', async () => {
+      await p.go('#/');
+      await p.waitFor('Home', HOME_SIGN, 6000);
+      await p.clickCard(SIGNS.movie);
+      S.linkDelay = 1500;
+      await p.click('Play button', playLabel(p));
+      await waitNode(() => S.movieLinks === 1, 5000, 'the first film was asked for');
+      const pressed = Date.now();
+      S.linkDelay = 0;
+      await p.ev('window.history.back()');
+      await sleep(300);
+      await p.clickCard(SIGNS.listed);
+      await p.waitFor('the second film', `__t.has(${JSON.stringify(playLabel(p))})`);
+      await sleep(Math.max(0, pressed + 2000 - Date.now()));
+      if (await p.ev(`!!${VIDEO}`)) throw new Error('the film left before it opened plays by itself');
+      await p.click('Play button', playLabel(p));
+      await waitVideo(p, S, 'the second film plays', VIDEO_PLAYING, 10000);
+      if (p.v.tv || p.v.mobile) return; // the button is in a menu there
+      S.saveDelay = 200;
+      const size = { sel: 'button', text: 'Picture: ', has: true, all: true };
+      await p.click('picture size', size);
+      await sleep(60);
+      await p.click('picture size', size);
+      await sleep(1600);
+      const saves = S.saved.filter((x) => x.videoFitMode).length;
+      if (saves !== 2) throw new Error(`the picture's size was saved ${saves} times for 2 presses`);
+    });
+  },
+  // Another provider profile is switched on: Home shows its titles, also when another tab heard of it first
+  // (the stored mark is shared). A Home that then fails to load leaves the rows on screen.
+  'flow-profile': async (p) => {
+    const S = serverOf(p.ctx);
+    p.ctx.expectedError = /^Failed to load Home/;
+    await p.open(true);
+    await flow(p, 'profile-switch', async () => {
+      await p.go('#/');
+      await p.waitFor('Home', HOME_SIGN, 6000);
+      await p.ev(`localStorage.setItem('config_hash', 'h2')`);
+      S.profile = 1;
+      await p.push('config_changed', { hash: 'h2' });
+      const shown = `!!__t.card(${JSON.stringify(SIGNS.afterSwitch)})`;
+      await p.waitFor('a title of the new profile', shown, 5000);
+      S.homeDown = true;
+      const asks = S.homeAsks;
+      await p.push('config_changed', { hash: 'h3' });
+      await waitNode(() => S.homeAsks > asks, 5000, 'Home was asked for again');
+      await sleep(500);
+      if (!(await p.ev(shown))) throw new Error('Home lost its rows when the server did not answer');
+    });
+  },
+  // A TV gets a film from a phone, from the middle; the film chosen after it starts at its own beginning.
+  'flow-cast': async (p) => {
+    if (!p.v.tv) return; // only a TV receives
+    const S = serverOf(p.ctx);
+    await p.open(true);
+    await flow(p, 'after-a-cast', async () => {
+      await p.go('#/');
+      await p.waitFor('Home', HOME_SIGN, 6000);
+      const link = `${ORIGIN}/api/proxy?t=cast`;
+      await p.push('receive_cast_command', { command: 'play', from: 'Phone', payload: {
+        media: { id: 'f103', title: 'Night Ferry', name: 'Night Ferry', is_playable_movie: true }, streamUrl: link, rawStreamUrl: link, contentType: 'movie',
+        playbackInfo: { currentTime: 35, volume: 1, muted: false },
+      } });
+      await waitVideo(p, S, 'the cast plays from its place', `${VIDEO}.currentTime >= 35`, 10000);
+      await p.ev('window.history.back()');
+      await p.waitFor('Home after the cast', HOME_SIGN, 5000);
+      await p.clickCard(SIGNS.movie);
+      await p.click('Play button', playLabel(p));
+      await waitVideo(p, S, 'the chosen film plays', `(${VIDEO_PLAYING}) && ${VIDEO}.currentSrc.indexOf('t=cast') < 0`, 10000);
+      const at = await p.ev(`${VIDEO}.currentTime`);
+      if (at > 20) throw new Error(`the film starts at ${Math.round(at)} s, the place of the cast before it`);
+    });
+  },
+  // More episodes of a long season are on their way when another season is picked: they do not get into its list.
+  'flow-season': async (p) => {
+    if (p.v.tv) return; // the TV's page loads more only as the remote moves down
+    const S = serverOf(p.ctx);
+    await p.open(true);
+    await flow(p, 'season-change', async () => {
+      await p.go('#/');
+      await p.waitFor('Home', HOME_SIGN, 6000);
+      await p.click('Series', 'Series');
+      await p.clickCard(SIGNS.longSeries);
+      await p.waitFor('the long season', `__t.text('Chapter 1')`, 6000);
+      await waitNode(() => S.longPages >= 1, 5000, 'more episodes were asked for');
+      await p.click('Season 2', { sel: 'button', text: 'Season 2', has: true });
+      await p.waitFor('the second season', `__t.text(${JSON.stringify(SIGNS.episode)})`, 5000);
+      await sleep(1400);
+      if (await p.ev(`__t.text('Chapter 3')`)) throw new Error('episodes of the first season are in the list of the second');
     });
   },
 };
 Object.assign(SESSIONS, FLOW_SESSIONS);
 
 const SCREEN_NAMES = { signin: ['signin'], browse: ['home', 'movies', 'film', 'series', 'live', 'sports', 'search', 'mylist', 'filters'], player: ['player'], admin: ['admin', 'settings'],
-  'flow-restart': ['restart'], 'flow-reload': ['restart-reload'], 'flow-refused': ['film-refused'], 'flow-next': ['next-episode'], 'flow-guide': ['live-guide'], 'flow-expired': ['sign-in-expired'] };
+  'flow-restart': ['restart'], 'flow-reload': ['restart-reload'], 'flow-refused': ['film-refused'], 'flow-next': ['next-episode'], 'flow-guide': ['live-guide'], 'flow-expired': ['sign-in-expired'],
+  'flow-late': ['late-answer'], 'flow-profile': ['profile-switch'], 'flow-cast': ['after-a-cast'], 'flow-season': ['season-change'] };
 const FLOW_SIZES = ['390x844', '1366x768', 'tv-1920x1080'];
 const isFlow = (session) => session.startsWith('flow-');
 

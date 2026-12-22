@@ -11,7 +11,7 @@ import Button from '@/components/ui/Button';
 import Chip from '@/components/ui/Chip';
 import { usePart } from '@/themes/registry';
 import { useVisiblePoll } from '@/hooks/useVisiblePoll';
-import { type SportsDay, sportsDays, sportsOf, timeLabel, findQuery } from '@/utils/sportsLayout';
+import { type SportsDay, sportsDays, sportsOf, sameSchedule, timeLabel, findQuery } from '@/utils/sportsLayout';
 
 interface SportsViewProps {
   onPlayChannel: (channel: MediaItem) => void;
@@ -30,9 +30,7 @@ export interface SportsScheduleProps {
   empty: React.ReactNode;
 }
 
-// The last answer, kept on this device: going back to Sports shows it at once while a fresh
-// one loads (owner: tabs from the client's cache, not a wait on the server).
-let lastAnswer: SportsAnswer | null | undefined;
+// The channels by id, kept while the page is open (the last schedule: utils/sportsCache).
 let lastChannels = new Map<string, MediaItem>();
 let lastList: MediaItem[] | null = null;
 
@@ -40,7 +38,7 @@ const SportsView: React.FC<SportsViewProps> = ({ onPlayChannel, onFindChannel })
   const Schedule = usePart('SportsSchedule', ClassicSportsSchedule);
   const userId = useAuth().user?.id;
   // This load's answer, else the one saved at the last start (utils/sportsCache): drawn at once.
-  const [answer, setAnswer] = useState<SportsAnswer | null | undefined>(() => lastAnswer ?? peekSports(userId));
+  const [answer, setAnswer] = useState<SportsAnswer | null | undefined>(() => peekSports(userId));
   const [error, setError] = useState(false);
   const [channels, setChannels] = useState<Map<string, MediaItem>>(lastChannels);
   const [sport, setSport] = useState<string | null>(null);
@@ -66,11 +64,7 @@ const SportsView: React.FC<SportsViewProps> = ({ onPlayChannel, onFindChannel })
       const a = await fetchSports(userId, fresh);
       if (id !== requestId.current) return;
       // A refresh that brings nothing new changes nothing (no redraw of every game).
-      const same = !!a && !!lastAnswer && a.updatedAt !== null && a.updatedAt === lastAnswer.updatedAt && a.loading === lastAnswer.loading;
-      if (!same) {
-        setAnswer(a);
-        lastAnswer = a;
-      }
+      setAnswer((shown) => (sameSchedule(a, shown) ? shown : a));
     } catch {
       if (id === requestId.current) setError(true);
     }

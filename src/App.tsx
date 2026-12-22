@@ -164,6 +164,7 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
     startPlayback,
     playChannel,
     renewLink,
+    startChoice,
     focusedIndex,
     setFocusedIndex,
     episodeSnapshot,
@@ -236,6 +237,7 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
     handleDiscoverItemClick,
     onSelectVariant,
   } = useDiscoverNavigation({
+    startChoice,
     pushFrame,
     fetchData,
     handleContentTypeChangeRaw,
@@ -353,8 +355,7 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
   const openPersonTitle = useCallback(
     async (item: MediaItem) => {
       if (personId != null) setPersonReturn(personId);
-      await handleDiscoverItemClick(item);
-      setPersonId(null);
+      if (await handleDiscoverItemClick(item)) setPersonId(null);
     },
     [handleDiscoverItemClick, personId]
   );
@@ -392,7 +393,7 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
   const openTitle = React.useMemo(
     () => ({
       open: (item: MediaItem) => void openPersonTitle(item),
-      openPage: openDiscoverItem,
+      openPage: async (item: MediaItem) => { await openDiscoverItem(item); },
       // The player's Settings → Version: the variant's own file, from the same place.
       playVersion: (version: MediaItem, at: number) =>
         startPlayback(
@@ -452,14 +453,6 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
     [changePreferences]
   );
 
-  // Stable reference instead of an inline arrow literal at the JSX call
-  // site — VideoPlayer's tree includes React.memo'd controls that consume
-  // this prop, so a fresh function identity every render was defeating that
-  // memoization on every App re-render while a video is playing.
-  const onLoadMoreEpisodes = useCallback(async () => {
-    handlePageChange(1);
-  }, [handlePageChange]);
-
   const scrollPositionRef = React.useRef(0);
 
   React.useEffect(() => {
@@ -474,7 +467,7 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
     }
   }, [streamUrl]);
 
-  const { pendingPlaybackState } = useCastReceiver({
+  const { castStateOf } = useCastReceiver({
     playCastedMedia,
   });
 
@@ -623,14 +616,13 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
           onPrevChannel={handlePrevChannel}
           onChannelSelect={handleItemClick}
           onEpisodeSelect={startPlayback}
-          onLoadMoreEpisodes={onLoadMoreEpisodes}
           epgData={epgData}
           channelGroups={channelGroups}
           favorites={favorites}
           recentChannels={recentChannels}
           toggleFavorite={toggleFavorite}
           initialPlaybackState={
-            resumePlaybackState || pendingPlaybackState || undefined
+            resumePlaybackState || castStateOf(currentItem)
           }
         />
         </React.Suspense>

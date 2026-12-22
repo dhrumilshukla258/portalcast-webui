@@ -72,6 +72,7 @@ const listed = (type, row) => {
   return { ...c, id: row[0], is_series: type === 'series' ? 1 : 0, category_id: c.category, category: undefined };
 };
 
+const SECOND_SHORE = card('movie', ['301', 'Second Shore', 'Drama', '2023', '7.3']);
 const MOVIE_CARDS = MOVIES.map((r) => card('movie', r));
 const SERIES_CARDS = SERIES.map((r) => card('series', r));
 const ALL_CARDS = [...MOVIE_CARDS, ...SERIES_CARDS];
@@ -89,6 +90,8 @@ const channelsOf = (gen) => CHANNEL_NAMES.map((name, i) => ({
   logo: '',
 }));
 const CHANNELS = channelsOf(0);
+/** The first season of Marble Court. */
+const LONG_SEASON = '206_s1';
 const GROUPS = [{ id: 'g1', title: 'General' }, { id: 'g2', title: 'Sports and news' }];
 
 /**
@@ -96,10 +99,13 @@ const GROUPS = [{ id: 'g1', title: 'General' }, { id: 'g2', title: 'Sports and n
  * gen: restarts so far (links of older ones answer 401); validToken: when set, only that access token
  * is taken (others get 401 until a refresh); versioned: answers carry the catalog version the app
  * watches (X-Catalog-Version: <start>.<n>, with a Date). The test reads the logs.
+ * linkDown: that many film links answer 503 first (a proxy whose server is away); profile: the provider
+ * profile (1 has Second Shore on Home); homeDown: Home answers 503; *Delay: that answer takes so long.
  */
 export const serverOf = (ctx) => (ctx.srv ||= {
   gen: 0, versioned: false, validToken: null, limitMedia: false, channelDelay: 0,
   live: [], proxy: [], movieLinks: 0, channelAsks: 0, refreshes: 0, progress: [],
+  linkDown: 0, linkDelay: 0, profile: 0, homeDown: false, homeAsks: 0, profileDelay: 0, profileAsks: 0, saveDelay: 0, saved: [], longPages: 0,
 });
 export const restartServer = (ctx) => { serverOf(ctx).gen += 1; };
 
@@ -142,8 +148,9 @@ function api(method, p, q, body, ctx) {
   if (method === 'POST' && p === '/auth/device/code') return json({ deviceCode: 'dev-demo', userCode: DEVICE_CODE, verificationUrl: `${ORIGIN}/#/verify`, expiresIn: 600 });
   if (method === 'POST' && p === '/auth/device/poll') return json({ status: 'pending' });
   // The viewer
-  if (get && p === '/user/profile') return json(USER);
-  if (method === 'PUT' && p === '/user/preferences') return json({ success: true, preferences: { ...USER.preferences, ...(body || {}) } });
+  if (method === 'POST' && p === '/auth/logout') return json({ success: true });
+  if (get && p === '/user/profile') { S.profileAsks += 1; return { ...json(USER), delayMs: S.profileDelay }; }
+  if (method === 'PUT' && p === '/user/preferences') { S.saved.push(body || {}); return { ...json({ success: true, preferences: { ...USER.preferences, ...(body || {}) } }), delayMs: S.saveDelay }; }
   if (get && p === '/user/progress') return json(S.progress);
   if (method === 'PUT' && p === '/user/progress' && body && body.mediaId) {
     const row = { userId: 1, mediaId: String(body.mediaId), progress: body.progress, completed: !!body.completed, meta: body.meta || {}, updatedAt: new Date().toISOString() };
@@ -186,6 +193,12 @@ function api(method, p, q, body, ctx) {
     if (q.episodeId) return json(page([{ id: `ef${q.episodeId}`, name: 'Episode file (1080p)', cmd: 'sealed:demo-episode', category_id: '2' }], q));
     if (q.movieId && q.seasonId) {
       const season = String(q.seasonId).slice(-1);
+      if (String(q.seasonId) === LONG_SEASON) { // 40 episodes, 2 on a page: too many pages to load whole
+        const n = Number(q.page) || 1;
+        if (n > 1) S.longPages += 1;
+        const two = [2 * n - 1, 2 * n].map((e) => ({ id: `long${e}`, name: `Episode ${e}. Chapter ${e}`, is_episode: 1, episode_num: e, series_number: e, series_id: String(q.movieId), season_id: LONG_SEASON, category_id: '2' }));
+        return { ...json({ data: two, page: n, total_items: '40' }), delayMs: n > 1 ? 1200 : 0 };
+      }
       const eps = [['Low Tide', 1], ['Salt Wind', 2], ['The Letter', 3], ['Slack Water', 4]].map(([name, n]) => ({
         id: `e${q.movieId}${season}${n}`, name: `Episode ${n}. ${name}`, is_episode: 1, episode_num: n, series_number: Number(season),
         series_id: String(q.movieId), season_id: String(q.seasonId), screenshot_uri: `/p/${q.movieId}.svg`, description: `Invented episode ${n}.`, category_id: '2',
@@ -207,14 +220,20 @@ function api(method, p, q, body, ctx) {
     const list = rows.filter((r) => !needle || r[1].toLowerCase().includes(needle)).map((r) => listed(type, r));
     return json(page(list, q));
   }
-  if (get && p === '/v2/movie-link') { S.movieLinks += 1; return json({ cmd: `/api/proxy?t=${S.movieLinks === 1 ? 'demo-media' : `demo-media-${S.movieLinks}`}` }); }
+  if (get && p === '/v2/movie-link') {
+    if (S.linkDown > 0) { S.linkDown -= 1; return { ...text('away', 503), expected: true }; }
+    S.movieLinks += 1;
+    return { ...json({ cmd: `/api/proxy?t=${S.movieLinks === 1 ? 'demo-media' : `demo-media-${S.movieLinks}`}` }), delayMs: S.linkDelay };
+  }
   if (get && p === '/v2/channel-link') return json({ cmd: '/live.m3u8?t=demo' });
   // Discover
   if (get && p === '/v2/home') {
+    S.homeAsks += 1;
+    if (S.homeDown) return { ...text('away', 503), expected: true };
     const type = q.type === 'movie' || q.type === 'series' ? q.type : undefined;
     return json({
       rows: [
-        { key: 'popular', kind: 'popular', title: 'Popular this week', data: byType(type).slice(0, 8) },
+        { key: 'popular', kind: 'popular', title: 'Popular this week', data: [...(S.profile ? [SECOND_SHORE] : []), ...byType(type)].slice(0, 8) },
         { key: 'picks', kind: 'picks', title: 'Picked for you', data: byType(type).slice().reverse().slice(0, 8) },
       ],
       genreOrder: ['Drama', 'Comedy'],
@@ -356,5 +375,7 @@ export const SIGNS = {
   channel: 'Demo One',
   game: 'Harbour FC',
   listed: 'Copper Canyon',
+  afterSwitch: 'Second Shore',
+  longSeries: 'Marble Court',
   setting: 'Sample setting label',
 };

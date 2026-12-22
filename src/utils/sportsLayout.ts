@@ -1,4 +1,4 @@
-import type { SportsGame } from '@/api/endpoints/sports';
+import type { SportsAnswer, SportsGame } from '@/api/endpoints/sports';
 
 /** The Sports page's grouping and labels (the TV app's SportsLayout). */
 
@@ -6,6 +6,12 @@ export interface SportsDay {
   key: string;
   label: string;
   games: SportsGame[];
+}
+
+/** Nothing new to draw. Other leagues are new, also with a schedule the server had already loaded. */
+export function sameSchedule(a: SportsAnswer | null | undefined, b: SportsAnswer | null | undefined): boolean {
+  const leagues = (x: SportsAnswer) => x.leagues.map((l) => l.id).join();
+  return !!a && !!b && a.updatedAt !== null && a.updatedAt === b.updatedAt && a.loading === b.loading && leagues(a) === leagues(b);
 }
 
 /** The sports in the answer, in first-seen order. */

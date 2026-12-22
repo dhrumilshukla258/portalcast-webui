@@ -9,6 +9,7 @@ Covers session/token state (`src/context/AuthContext.tsx`) and the Login page's 
 - `ProtectedRoute` sends a logged-out visitor to `/login` in a TV app (`isTvApp()`), otherwise to `/home`. `adminOnly` routes send non-admins to `/`.
 - `refreshProfile()` also runs when the tab becomes visible or the window gets focus, so preferences changed on another device show up.
 - Preferences: `updatePreferences` saves single values. Lists and maps (favourites, recents, last selected, pins) go through `changePreferences`: the server replaces a list as a whole, so each change reads the account's own first, one change at a time, and nothing is sent when those cannot be read (`utils/preferenceChanger.ts`).
+- An answer about the account that was asked for before the session ended is dropped (`session` in `AuthContext.tsx`).
 - `logout()` clears state and storage, calls `clearResponseCache()` and `clearSnapshots()`, and navigates with `window.location.hash = '/home'`, not react-router's `navigate()`. The same function handles the `window` `auth-expired` event from the API client, which can fire outside any router context.
 - `clientType` sent on login: Google sends `web` for a web client and `tv` otherwise; credentials and Jellyfin send `tv` only for Tizen.
 - The Google Sign-In script (`accounts.google.com/gsi/client`) is injected once by `AuthProvider`. `Login.tsx` only waits for the SDK object and renders the button.

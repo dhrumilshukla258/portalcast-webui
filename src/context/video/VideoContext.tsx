@@ -53,14 +53,13 @@ interface VideoProviderProps {
   onPrevChannel?: () => void;
   onChannelSelect?: (item: any) => void;
   onEpisodeSelect?: (item: any) => void;
-  onLoadMoreEpisodes?: () => Promise<void>;
   favorites: string[];
   recentChannels?: string[];
   toggleFavorite: (channel: any) => void;
   initialPlaybackState?: any;
   onEnded?: () => void;
   onBack: () => void;
-  onLinkRefused?: (position?: number) => Promise<boolean>;
+  onLinkRefused?: (position?: number) => Promise<boolean | 'away'>;
   receivers?: any[];
   isReceiver?: boolean;
   castTo?: (deviceId: string, media: any, state: any) => void;
@@ -88,7 +87,6 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
   onPrevChannel,
   onChannelSelect,
   onEpisodeSelect,
-  onLoadMoreEpisodes,
   favorites,
   recentChannels,
   toggleFavorite,
@@ -124,11 +122,12 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
     (user?.preferences?.videoFitMode as VideoFitMode) || 'contain'
   );
 
+  // The account's (another device may change it), unless a choice made here is still being saved.
+  const savedFitMode = user?.preferences?.videoFitMode as VideoFitMode | undefined;
+  const fitSaves = useRef(0);
   useEffect(() => {
-    if (user?.preferences?.videoFitMode) {
-      setFitMode(user.preferences.videoFitMode as VideoFitMode);
-    }
-  }, [user]);
+    if (savedFitMode && fitSaves.current === 0) setFitMode(savedFitMode);
+  }, [savedFitMode]);
 
   const [isSettingsMenuOpen, setIsSettingsMenuOpen] = useState(false);
   const settingsOpenRef = useRef(false);
@@ -163,14 +162,6 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
     return () => clearInterval(interval);
   }, [contentType]);
 
-  useEffect(() => {
-    if (fitMode && user) {
-      if (user.preferences?.videoFitMode !== fitMode) {
-        updatePreferences({ videoFitMode: fitMode });
-      }
-    }
-  }, [fitMode, user, updatePreferences]);
-
   const {
     retryCount,
     reloadTrigger,
@@ -180,6 +171,7 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
     setRetryCount,
     setReloadTrigger,
     resetRecoveryState,
+    notePlays,
     onProviderChange,
     handleError,
   } = useHlsRecovery(contentType, streamUrl, playerRef, onLinkRefused);
@@ -214,7 +206,6 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
     rawStreamUrl,
     episodes,
     onEpisodeSelect,
-    onLoadMoreEpisodes,
     streamUrl,
     resetRecoveryState,
     positionChosen: initialPlaybackState?.currentTime !== undefined,
@@ -268,10 +259,11 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
   // --- Actions ---
   const cycleFitMode = useCallback(() => {
     const FIT_MODES: VideoFitMode[] = ['contain', 'cover', 'fill'];
-    setFitMode(
-      (curr) => FIT_MODES[(FIT_MODES.indexOf(curr) + 1) % FIT_MODES.length]
-    );
-  }, []);
+    const next = FIT_MODES[(FIT_MODES.indexOf(fitMode) + 1) % FIT_MODES.length];
+    setFitMode(next);
+    fitSaves.current += 1;
+    void updatePreferences({ videoFitMode: next }).finally(() => { fitSaves.current -= 1; });
+  }, [fitMode, updatePreferences]);
 
   const toggleSettingsMenu = useCallback(() => {
     setIsSettingsMenuOpen((prev) => !prev);
@@ -298,14 +290,14 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
   const handleCanPlay = useCallback(() => {
     const player = playerRef.current;
     if (!player) return;
-    resetRecoveryState();
+    notePlays();
 
     const savedVolume =
       initialPlaybackState?.volume ?? user?.preferences?.volume;
     const savedMuted = initialPlaybackState?.muted ?? user?.preferences?.muted;
     if (savedVolume !== undefined) player.volume = savedVolume;
     if (savedMuted !== undefined) player.muted = savedMuted;
-  }, [initialPlaybackState, resetRecoveryState, user]);
+  }, [initialPlaybackState, notePlays, user]);
 
   // Persist volume/mute changes per-user so they carry over to the next
   // title played, mirroring the videoFitMode preference sync below. Debounced
@@ -429,7 +421,6 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
       onPrevChannel,
       onChannelSelect,
       onEpisodeSelect,
-      onLoadMoreEpisodes,
       playNextEpisode,
       playPrevEpisode,
 
@@ -520,7 +511,6 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
       onPrevChannel,
       onChannelSelect,
       onEpisodeSelect,
-      onLoadMoreEpisodes,
       playNextEpisode,
       playPrevEpisode,
       handleSkipButtonClick,

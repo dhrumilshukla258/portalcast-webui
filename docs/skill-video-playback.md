@@ -25,6 +25,7 @@ Every stream URL the client receives is already routed through the server behind
 - `setContext(newContext)` runs synchronously at the top of `fetchData`, in all three branches (movie, series, tv), next to the loading and items resets. `MainContentGrid` picks the page (season list or episode list) from `context`, so a late `setContext` would render the old page against new empty state.
 - Every call takes `const requestId = ++fetchRequestRef.current`. `isStale()` gates each `setItems`, `setTotalItemsCount`, `setChannelGroups` and error commit after every `await`, and the `finally` that clears `loading`. Only the latest request may touch state. `fetchVodCategories` has the same guard (`categoriesRequestRef`). Any new async fetch here needs one too.
 - `fetchData` returns a `boolean` (success).
+- `handlePageChange` (endless scroll) does nothing in the 500 ms after a frame was restored (`isRestoringFromHistory`); a page the viewer opens always loads.
 
 ### Initial load
 
@@ -38,16 +39,20 @@ The effect ("1. Initial Load of main content") runs when `providerKey` and `user
 
 `useNavigationHistory.ts` owns the frame stack (`pushFrame`, `popHistoryFrame`, `redoNextFrame`, `restorePreviousFrame`, `applyFrame`, `handleBack`).
 
-- `applyFrame` restores a frame's cached `items` only when `items.length > 0`, then sets `isRestoringFromHistory` for 500 ms to block a refetch. An empty frame triggers `fetchData(frame.context)`. `playContinueWatching` pushes frames that never fetched anything, so empty means "needs fetching", not "confirmed empty".
+- `applyFrame` restores a frame's cached `items` only when `items.length > 0`, then sets `isRestoringFromHistory` for 500 ms, so the restored scroll position loads no further page. An empty frame triggers `fetchData(frame.context)`. A frame can be pushed before anything was fetched, so empty means "needs fetching", not "confirmed empty".
 - Discover frames are the exception (`!frame.showDiscover`): Discover owns its rows in `useDiscover`, so its frames always have empty `items` and must not refetch.
 - Any "jump straight to X, push a frame for back" flow must either fill the pushed frame's `items` or rely on this rule.
+
+### One choice at a time
+
+`startChoice()` (`useAppNavigation.ts`) starts a choice and returns `isNewest()`. Everything that opens something after an `await` (a film, an episode, a Continue Watching card, a waiting channel, a Discover title) asks it before it opens, and says nothing when it lost. Opening anything else, Back, Forward, closing the player and another tab (`onMove` in `useNavigationHistory.ts`) end the choice before. `playContinueWatching` changes the page behind the player only once it has the link.
 
 ### EPG window
 
 `loadEpgData()` in `useMediaLibrary.ts` calls `getEPGWindow(6, etag)` (`src/api/endpoints/epg.ts`, `GET /api/v2/epg/window?hours=6`), not the whole guide. The player shows only now and next (`useEpgSync.ts`).
 
 - Channels with nothing in the window are absent, so readers keep the `epgData[id] || []` fallback.
-- The `ETag` is kept in a ref and sent as `If-None-Match`; a 304 keeps the current data without a state update. While `contentType === 'tv'` it refreshes every 30 minutes (`EPG_REFRESH_MS`), and on tab focus when the last load is older than that.
+- The `ETag` is kept in a ref and sent as `If-None-Match`; a 304 keeps the current data without a state update. While `contentType === 'tv'` it refreshes when the last answer is older than 30 minutes (`EPG_REFRESH_MS`), looked at every minute and on tab focus, so a load that failed is tried again a minute later.
 - A 404 sets `epgWindowUnsupportedRef` and falls back to `getEPG()` for the session.
 - `getEPGWindow()` uses `authFetch` rather than `api.get` because it needs the raw status and headers.
 
@@ -70,11 +75,11 @@ The effect ("1. Initial Load of main content") runs when `providerKey` and `user
 
 - `useEpgSync.ts`: current and next programme plus progress percent for live TV, polled every 10 s.
 - `hlsLibrary.ts`: our own hls.js copy (`vendor/hls.js/`, its README says how to update), handed to vidstack as `provider.library`. Without it vidstack would download hls.js from a public CDN. It loads only when an HLS source plays and is not precached (`vite.config.ts` `globIgnores`; a CacheFirst rule keeps it afterwards). `tests/noCdn.test.mjs` fails if a CDN address appears.
-- `useHlsRecovery.ts`: hls.js error recovery (`retryCount`, `reloadTrigger`, `isRecovering`, `streamError`, `handleError`, `onProviderChange`). vidstack recovers fatal media errors itself; fatal network errors reach `handleError`, which first tries hls.js `startLoad()`/`recoverMediaError()` in place and only then remounts the player (bumping `reloadTrigger`, which re-fetches the manifest as a new session). Non-fatal hls.js errors are ignored, because acting on them would race hls.js's own per-fragment retry.
+- `useHlsRecovery.ts`: hls.js error recovery (`retryCount`, `reloadTrigger`, `isRecovering`, `streamError`, `handleError`, `onProviderChange`). vidstack recovers fatal media errors itself; fatal network errors reach `handleError`, which first tries hls.js `startLoad()`/`recoverMediaError()` in place and only then remounts the player (bumping `reloadTrigger`, which re-fetches the manifest as a new session). Non-fatal hls.js errors are ignored, because acting on them would race hls.js's own per-fragment retry. The pause between remounts grows (1 to 5 s, 10 tries); the count starts anew only for another stream or after 10 s of playing (`STEADY_MS`). A remount still waiting is dropped when the stream changes or plays.
 - `useSubtitles.ts`: embedded-track probing, online subtitle search, manual `.srt`/`.vtt` add. Probing runs for progressive sources and for library files (`/api/local/` or `lib=1` in the URL), including library files that play as HLS. A source is progressive when neither `rawStreamUrl` nor `streamUrl` contains `m3u8` (stream URLs are opaque tokens with no file extension; the server tags HLS ones with `m3u8`). HLS segments are not one seekable file, so `ffprobe` can only inspect progressive ones.
 - `useVideoSeek.ts`: seeking and its overlay. In the browser, repeated skips in the same direction within 1.5 s climb `SEEK_LEVELS = [10, 30, 60, 180]` seconds, then add 60 s per extra press; the offset counts from where the run started. Needs `showControlsAndCursor`/`setControlsVisible` from the parent, which owns controls visibility. On a TV app (`isTvApp()`) the remote seeks as the TV app does: a press jumps 10 s (`seekBy`); a held key (`e.repeat`) moves the bar without seeking (`scrubHeld`: 30x at first, easing over 3 s to a top speed of `max(120x, duration / 10 s)`, rule in `utils/scrubSpeed.ts`) and one seek is made when the key comes up (`scrubRelease`, from the keyup listener in `useTVRemoteNavigation.ts`; a 1 s timer does it if the key-up never arrives). The cases for that rule are `tests/shared-cases/scrub-speed.json`, the same file as in the TV repo.
 - `useCasting.ts`: `handleCast` (see `docs/skill-socket-casting.md`).
-- `useEpisodeLookup.ts`: memoized current-episode index and `Map<episodeNum, episode>`; `resolveAdjacentEpisode()` looks up by number first, then by list direction.
+- `useEpisodeLookup.ts`: memoized current-episode index and `Map<episodeNum, episode>`; `resolveAdjacentEpisode()` looks up by number first, then by list direction. The list is the season as `utils/seasonPages.ts` loads it (whole up to 15 pages; of a longer one up to the playing episode and a page more), in the category the series page used, so its pages come from the cache.
 - `useProgressTracking.ts`: `saveProgress`, `handleTimeUpdate`, `completePlayback`, `handleEnded`, `playNextEpisode`, `playPrevEpisode`, the periodic and unload save, and the `hasCompletedPlayback` ref. Rules:
   - Saved every 30 s while playing, on `pagehide` and on unmount; skipped when `currentTime <= 2`, when at or past 90%, or when the position moved less than 5 s since the last save of the same title (`lastSavedRef`).
   - Ids: `mediaId` is the series' id (a movie's own id), `itemId` the playing file's id, `item._episodeCardId` the episode's id in the season list. The last two differ on some portals.
@@ -95,7 +100,9 @@ Resume position: `utils/playbackPosition.ts` gives vidstack the saved position; 
 
 Controls and cursor hide 4 s after the last interaction, 6 s while a button of the control row (not the seek bar) has the remote's focus (`OVERLAY_HIDE_MS`, `CONTROLS_ROW_HIDE_MS` in `VideoContext.tsx`; the TV app's `OVERLAY_HIDE_MS` and `CONTROLS_IDLE_MS`); controls stay while the settings panel is open.
 
-Stream failures say what the TV app says (`PLAYER_ERRORS` in `src/copy.ts`; `useHlsRecovery.ts`): a missing channel or title is "isn't available from your provider right now", a 500 is the provider's error with its code, and running out of retries is "Network error while streaming". A link refused with 401 or 403 (or one that fails in the browser's own player, which names no status) is asked for anew once per start and played on, a film from its position (`renewLink` in `useAppNavigation.ts`, `utils/playLink.ts`).
+Stream failures say what the TV app says (`PLAYER_ERRORS` in `src/copy.ts`; `useHlsRecovery.ts`): a missing channel or title is "isn't available from your provider right now", a 500 is the provider's error with its code, and running out of retries is "Network error while streaming". A link refused with 401 or 403 (or one that fails in the browser's own player, which names no status) is asked for anew once per start and played on, a film from its position (`renewLink` in `useAppNavigation.ts`, `utils/playLink.ts`). When the server cannot be reached for it (`'away'`: no connection, or a bare 502 to 504) it is asked for every 3 s for up to 5 minutes.
+
+The picture's size (`fitMode`) is saved only when the viewer changes it; the account's is taken over unless a save is under way. Never sync it both ways from effects: two values then chase each other.
 
 `VideoContext.tsx`'s `value = useMemo(...)` lists every field individually in the object and in the deps array. A field added to a sub-hook's return and not to both places is `undefined` to consumers.
 

@@ -15,9 +15,8 @@ interface CastReceiverProps {
 
 export function useCastReceiver({ playCastedMedia }: CastReceiverProps) {
   const { socket, isReceiver } = useSocket();
-  const [pendingPlaybackState, setPendingPlaybackState] = useState<
-    PlaybackInfo | undefined
-  >(undefined);
+  // Where a cast starts, with what was cast: what plays after it starts at its own place.
+  const [cast, setCast] = useState<{ media: MediaItem; state?: PlaybackInfo } | null>(null);
 
   useEffect(() => {
     if (!socket || !isReceiver) return;
@@ -39,10 +38,7 @@ export function useCastReceiver({ playCastedMedia }: CastReceiverProps) {
         toast.info(`Casting from ${data.from}...`);
 
         playCastedMedia(media, streamUrl, rawStreamUrl, contentType);
-
-        if (playbackInfo) {
-          setPendingPlaybackState(playbackInfo);
-        }
+        setCast({ media, state: playbackInfo });
       }
     };
 
@@ -52,5 +48,9 @@ export function useCastReceiver({ playCastedMedia }: CastReceiverProps) {
     };
   }, [socket, isReceiver, playCastedMedia]);
 
-  return { pendingPlaybackState };
+  /** The cast's position and volume, while `item` is what was cast. */
+  const castStateOf = (item: MediaItem | null): PlaybackInfo | undefined =>
+    item && cast?.media === item ? cast.state : undefined;
+
+  return { castStateOf };
 }

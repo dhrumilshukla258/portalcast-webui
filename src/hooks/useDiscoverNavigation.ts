@@ -17,6 +17,8 @@ function titleOwnFields(item: MediaItem): Partial<MediaItem> {
 }
 
 interface UseDiscoverNavigationArgs {
+  /** A title still being looked up gives way to a later choice, and to Back. */
+  startChoice: () => () => boolean;
   pushFrame: () => void;
   fetchData: (context: ContextType, typeOverride?: 'movie' | 'series' | 'tv') => void;
   handleContentTypeChangeRaw: (type: 'movie' | 'series' | 'tv') => void;
@@ -33,6 +35,7 @@ interface UseDiscoverNavigationArgs {
 // openDiscoverItem/handleDiscoverItemClick/onSelectVariant share the same
 // pushFrame-then-clear-picker ordering rule (see openDiscoverItem).
 export function useDiscoverNavigation({
+  startChoice,
   pushFrame,
   fetchData,
   handleContentTypeChangeRaw,
@@ -58,7 +61,9 @@ export function useDiscoverNavigation({
   // page directly, switching the active tab to match so MainContentGrid's
   // (contentType-keyed) detail-page rendering picks it up.
   const openDiscoverItem = useCallback(
-    async (item: MediaItem) => {
+    // False: something else was chosen meanwhile.
+    async (item: MediaItem): Promise<boolean> => {
+      const isNewest = startChoice();
       const rawId = item.id.replace(/^(movie|series)_/, '');
       // item.type is trusted first, but the id's own prefix (just parsed
       // above) is a more reliable fallback signal than defaulting to "movie"
@@ -84,6 +89,7 @@ export function useDiscoverNavigation({
           if (!res.data?.length && resolveCategory !== '*') {
             res = await getSeries({ movieId: rawId, category: '*' });
           }
+          if (!isNewest()) return false;
           if (!res.data?.length) throw new Error('Series not found');
           // res.data is the SEASON LIST for this series, not the series' own
           // metadata — res.data[0] is literally the first season object
@@ -136,6 +142,7 @@ export function useDiscoverNavigation({
           if (!res.data?.length && resolveCategory !== '*') {
             res = await getMedia({ movieId: rawId, category: '*' });
           }
+          if (!isNewest()) return false;
           if (!res.data?.length) throw new Error('Movie not found');
           // res.data[0] is a resolved file/quality variant — its own name is
           // often just a descriptor like "Punjabi / Ultra high quality (4K)",
@@ -194,11 +201,13 @@ export function useDiscoverNavigation({
           setDetailItem(resolved);
         }
       } catch (err) {
+        if (!isNewest()) return false;
         console.error('Failed to open discover item:', err);
         toast.error(DISCOVER.couldntOpen(item.title || item.name || ''));
       }
+      return true;
     },
-    [pushFrame, handleContentTypeChangeRaw, setCurrentSeriesItem, fetchData, setVariantPickerItem, setVariantPickerOptions, setDetailItem]
+    [startChoice, pushFrame, handleContentTypeChangeRaw, setCurrentSeriesItem, fetchData, setVariantPickerItem, setVariantPickerOptions, setDetailItem]
   );
 
   // A Discover card can represent more than one underlying catalog entry —
@@ -207,7 +216,8 @@ export function useDiscoverNavigation({
   // exactly as openDiscoverItem always did (no extra round-trip cost beyond
   // the variants lookup itself).
   const handleDiscoverItemClick = useCallback(
-    async (item: MediaItem) => {
+    async (item: MediaItem): Promise<boolean> => {
+      const isNewest = startChoice();
       setDiscoverLoadingItemId(item.id);
       try {
         let variants: DiscoverVariant[] = [];
@@ -216,6 +226,7 @@ export function useDiscoverNavigation({
         } catch (err) {
           console.error('Failed to load variants, opening the item directly:', err);
         }
+        if (!isNewest()) return false;
         if (variants.length > 1) {
           // Push a frame BEFORE opening the picker (capturing pre-picker
           // state, picker still closed at this point) — without this, there'd
@@ -225,14 +236,14 @@ export function useDiscoverNavigation({
           pushFrame();
           setVariantPickerItem(item);
           setVariantPickerOptions(variants);
-          return;
+          return true;
         }
-        await openDiscoverItem(item);
+        return await openDiscoverItem(item);
       } finally {
-        setDiscoverLoadingItemId(null);
+        setDiscoverLoadingItemId((id) => (id === item.id ? null : id));
       }
     },
-    [openDiscoverItem, pushFrame, setVariantPickerItem, setVariantPickerOptions]
+    [openDiscoverItem, startChoice, pushFrame, setVariantPickerItem, setVariantPickerOptions]
   );
 
   const onSelectVariant = useCallback(

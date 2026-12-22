@@ -1,0 +1,175 @@
+// What shows only after a while: answers that come late, another viewer or provider, a server that is away.
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+import test from 'node:test';
+
+// '@/x' and './x' are src/x.ts, as Vite reads them.
+registerHooks({
+  resolve(name, context, next) {
+    if (name.startsWith('@/')) return next(new URL(`../src/${name.slice(2)}.ts`, import.meta.url).href, context);
+    if (/^\.\.?\//.test(name) && !/\.\w+$/.test(name)) return next(`${name}.ts`, context);
+    return next(name, context);
+  },
+});
+
+const page = Object.assign(new EventTarget(), { location: { origin: 'http://portalcast.test', reloads: 0, reload() { this.reloads += 1; } } });
+const kept = new Map([['auth_token', 'a.b.c'], ['auth_user', '{"id":1}'], ['server_url_override', 'http://portalcast.test']]);
+const localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, String(v)), removeItem: (k) => kept.delete(k) };
+for (const [name, value] of Object.entries({ window: page, localStorage })) Object.defineProperty(globalThis, name, { value, configurable: true });
+
+/** Requests wait until the test answers them. */
+const asked = [];
+globalThis.fetch = (url, init = {}) => new Promise((resolve) => {
+  const { pathname } = new URL(url);
+  asked.push({ path: pathname, method: init.method ?? 'GET', answer: (body, status = 200) => resolve(new Response(JSON.stringify(body), { status })) });
+});
+const settle = async () => { for (let i = 0; i < 10; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
+/** The request now waiting for this path. */
+const next = async (path) => {
+  await settle();
+  const at = asked.findIndex((r) => r.path === `/api${path}`);
+  assert.notEqual(at, -1, `not asked: ${path} (waiting: ${asked.map((r) => r.path).join(' ') || 'none'})`);
+  return asked.splice(at, 1)[0];
+};
+
+const { setPlatformAdapter } = await import('../src/api/config.ts');
+setPlatformAdapter({ clientType: 'web', storage: { get: localStorage.getItem, set: localStorage.setItem, remove: localStorage.removeItem } });
+const { api } = await import('../src/api/client.ts');
+const { cachedGet, clearResponseCache } = await import('../src/api/responseCache.ts');
+const { getUserProgress } = await import('../src/api/endpoints/user.ts');
+const { fetchSports, peekSports } = await import('../src/utils/sportsCache.ts');
+const { sameSchedule } = await import('../src/utils/sportsLayout.ts');
+const { loadSeason } = await import('../src/utils/seasonPages.ts');
+const { createPlayLink } = await import('../src/utils/playLink.ts');
+
+/** Asks for `path` and answers it. */
+const load = async (path, body) => {
+  const got = cachedGet(path);
+  (await next(path)).answer(body);
+  return got;
+};
+/** `path` is not kept: it is asked for again. */
+const asksAgain = async (path) => {
+  const got = cachedGet(path);
+  (await next(path)).answer({ of: 'now' });
+  assert.deepEqual(await got, { of: 'now' });
+};
+
+test('an answer asked for before signing out is not kept for the next viewer', async () => {
+  const early = cachedGet('/v2/home');
+  const request = await next('/v2/home');
+  clearResponseCache();
+  request.answer({ of: 'the last viewer' });
+  await early;
+  await asksAgain('/v2/home');
+});
+
+test('another provider profile: nothing kept is used', async () => {
+  await load('/v2/movie-groups', { of: 'the old profile' });
+  window.dispatchEvent(new Event('config-changed'));
+  await asksAgain('/v2/movie-groups');
+});
+
+test('a player\'s report keeps the lists; what was read during an edit is not kept', async () => {
+  await load('/v2/series-groups', { of: 'before' });
+  const report = api.post('/v2/media-info', {});
+  (await next('/v2/media-info')).answer({});
+  await report;
+  assert.deepEqual(await cachedGet('/v2/series-groups'), { of: 'before' });
+
+  const edit = api.put('/admin/items/1', {});
+  const editing = await next('/admin/items/1');
+  await load('/v2/series-groups', { of: 'before' });
+  editing.answer({});
+  await edit;
+  await asksAgain('/v2/series-groups');
+});
+
+test('the next viewer gets neither the progress nor the schedule of the last one', async () => {
+  const progress = getUserProgress();
+  (await next('/user/progress')).answer([]);
+  await progress;
+  const schedule = fetchSports(1);
+  (await next('/v2/sports')).answer({ leagues: [], games: [], updatedAt: 1, loading: false });
+  await schedule;
+  const late = fetchSports(1);
+  const lateRequest = await next('/v2/sports');
+
+  clearResponseCache();
+  lateRequest.answer({ leagues: [], games: [], updatedAt: 2, loading: false });
+  await late;
+  assert.equal(peekSports(2), undefined);
+  void getUserProgress();
+  (await next('/user/progress')).answer([]);
+});
+
+test('other leagues are a new schedule, also when the server had it loaded', () => {
+  const answer = (...ids) => ({ updatedAt: 5, loading: false, games: [], leagues: ids.map((id) => ({ id })) });
+  assert.equal(sameSchedule(answer('a'), answer('a')), true);
+  assert.equal(sameSchedule(answer('a', 'b'), answer('a')), false);
+});
+
+/** A provider's season: `count` episodes, 14 on a page. */
+const season = (count, failing) => {
+  const pages = [];
+  const page = async (n) => {
+    pages.push(n);
+    if (n === failing) throw new Error('away');
+    return { total: count, episodes: Array.from({ length: Math.max(0, Math.min(14, count - (n - 1) * 14)) }, (_, i) => ({ id: (n - 1) * 14 + i + 1 })) };
+  };
+  return { page, pages };
+};
+
+test('Next works past the first page of a season', async () => {
+  const { episodes } = await loadSeason(season(40).page, { upTo: '20' });
+  assert.equal(episodes.length, 40);
+});
+
+test('a very long season is loaded up to the episode and one page more', async () => {
+  const daily = season(1000);
+  const { episodes } = await loadSeason(daily.page, { upTo: '20' });
+  assert.ok(episodes.some((ep) => ep.id === 29) && daily.pages.length <= 5, daily.pages.join());
+  const listed = season(1000);
+  await loadSeason(listed.page);
+  assert.deepEqual(listed.pages, [1]);
+});
+
+test('a page that fails leaves no gap', async () => {
+  const { episodes, pages } = await loadSeason(season(56, 2).page);
+  assert.equal(episodes.length, 14);
+  assert.equal(pages, 1);
+});
+
+test('a server that is away is asked again; one that refuses is not', async () => {
+  const link = createPlayLink();
+  const answers = [new TypeError('Failed to fetch'), { response: { status: 502, data: {} } }, 'new'];
+  link.begin(async () => {
+    const answer = answers.shift();
+    if (typeof answer === 'string') return answer;
+    throw answer;
+  });
+  assert.equal(await link.renew('old'), 'away');
+  assert.equal(await link.renew('old'), 'away');
+  assert.deepEqual(await link.renew('old'), { url: 'new' });
+
+  link.begin(async () => { throw { response: { status: 502, data: { error: 'The provider has no such title' } } }; });
+  assert.equal(await link.renew('old'), 'refused');
+  assert.equal(await link.renew('old'), 'refused');
+});
+
+test('a new version waits while a film is paused', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const { installServiceWorkerUpdates } = await import('../src/utils/staleBuild.ts');
+  const serviceWorker = Object.assign(new EventTarget(), { controller: {}, getRegistration: async () => undefined });
+  Object.defineProperty(globalThis, 'navigator', { value: { serviceWorker }, configurable: true });
+  let video = { paused: true, ended: false };
+  const document = Object.assign(new EventTarget(), { querySelector: () => video, querySelectorAll: () => (video ? [video] : []) });
+  Object.defineProperty(globalThis, 'document', { value: document, configurable: true });
+  installServiceWorkerUpdates();
+  serviceWorker.dispatchEvent(new Event('controllerchange'));
+  t.mock.timers.tick(60_000);
+  assert.equal(page.location.reloads, 0);
+  video = null;
+  t.mock.timers.tick(30_000);
+  assert.equal(page.location.reloads, 1);
+});

@@ -5,7 +5,7 @@ import { toast } from 'react-toastify';
 import { useAuth } from '@/context/AuthContext';
 import { getMedia } from '@/api/endpoints/movies';
 import { getMovieUrl } from '@/api/endpoints/movies';
-import { getSeries } from '@/api/endpoints/series';
+import { getSeasonPage } from '@/api/endpoints/series';
 import { getUserProgress } from '@/api/endpoints/user';
 import { URL_PATHS } from '@/api/config';
 import type { MediaItem, ContextType } from '@/types';
@@ -17,6 +17,7 @@ import { continueItemsOf } from '@/utils/continueItems';
 import { progressWriter } from '@/api/progress';
 import { CONTINUE } from '@/copy';
 import { channelList } from '@/utils/channelList';
+import { loadSeason } from '@/utils/seasonPages';
 import { createPlayLink, withTimes } from '@/utils/playLink';
 
 // Next/previous channel tunes this long after the last press (a held key skips the ones between).
@@ -25,8 +26,8 @@ import { createPlayLink, withTimes } from '@/utils/playLink';
 const CHANNEL_SETTLE_MS = 800;
 
 /** A season's episodes, each saying its season and show: "next episode" starts from these alone. */
-const withSeason = (episodes: MediaItem[] | undefined, seriesId: string, seasonId: string): MediaItem[] =>
-  (episodes || []).map((ep) => ({ ...ep, series_id: ep.series_id || seriesId, season_id: ep.season_id || seasonId }));
+const withSeason = (episodes: MediaItem[], seriesId: string, seasonId: string): MediaItem[] =>
+  episodes.map((ep) => ({ ...ep, series_id: ep.series_id || seriesId, season_id: ep.season_id || seasonId }));
 
 /** A channel's link (`cmd` is a full /live.m3u8?t=<token>... of our server) as an address to play. */
 const channelAddress = (cmd: string): string =>
@@ -102,6 +103,14 @@ export function useAppNavigation(
     channelChangeTimer.current = null;
   }, [streamUrl]);
 
+  /** Counts what the viewer chose or left: an answer still on its way for an earlier choice gives way. */
+  const choice = useRef(0);
+  /** A new choice; the answer says whether it is still the newest. */
+  const startChoice = useCallback(() => {
+    const mine = (choice.current += 1);
+    return () => choice.current === mine;
+  }, []);
+
   const {
     history,
     setHistory,
@@ -138,19 +147,17 @@ export function useAppNavigation(
     setCurrentItem,
     setResumePlaybackState,
     setCwRefreshKey,
+    onMove: startChoice,
   });
 
   // The playing link, asked for anew when the server refuses it (it dies when the server restarts).
   const [playLink] = useState(createPlayLink);
   const playing = useRef<string | null>(null);
   playing.current = streamUrl;
-  /** Counts what the viewer chose: a channel still waiting for its link gives way to a later choice. */
-  const choice = useRef(0);
 
   const openPlayer = useCallback(
     // askAgain: the same thing's link once more (playLink.ts).
     (type: ContextType['contentType'], item: MediaItem, raw: string, proxied: string, askAgain: (refused: string) => Promise<string | undefined>, resumeTime?: number) => {
-      choice.current += 1;
       playLink.begin(askAgain);
       setPlaybackType(type);
       setCurrentItem(item);
@@ -164,7 +171,7 @@ export function useAppNavigation(
   );
 
   /** The player's link was refused: plays on with a new one, a film from `position`. False: there is none. */
-  const renewLink = useCallback(async (position?: number): Promise<boolean> => {
+  const renewLink = useCallback(async (position?: number): Promise<boolean | 'away'> => {
     const refused = playing.current;
     if (!refused) return true;
     const renewed = await playLink.renew(refused);
@@ -173,17 +180,27 @@ export function useAppNavigation(
     // Next or previous channel was pressed: that one starts in a moment.
     if (channelChangeTimer.current) return true;
     if (renewed === 'refused') return false;
+    if (renewed === 'away') return 'away';
     if (position && position > 2) setResumePlaybackState({ currentTime: position });
     setRawStreamUrl(renewed.url);
     setStreamUrl(renewed.url);
     return true;
   }, [playLink]);
 
+  /** The season of the playing episode, for Next, Previous and the list in the player. */
+  const loadEpisodes = useCallback((seriesId: string, seasonId: string, category: string, episodeId: unknown, isNewest: () => boolean) => {
+    loadSeason((page) => getSeasonPage(seriesId, seasonId, page, category), { upTo: String(episodeId), stopped: () => !isNewest() })
+      .then(({ episodes }) => { if (isNewest()) setEpisodeSnapshot(withSeason(episodes, seriesId, seasonId)); })
+      .catch((e) => console.error('Failed to load episode list for Next/Prev Episode:', e));
+  }, []);
+
   const playContinueWatching = useCallback(
     async (clicked: MediaItem) => {
+      const isNewest = startChoice();
       let item = clicked;
       if ((item as any).cw_ended) {
         const next = await progressWriter.lookUpNext(String(item.series_id));
+        if (!isNewest()) return;
         if (next.state !== 'next') {
           if (next.state === 'finished') toast.info(CONTINUE.allWatched);
           else toast.error(CONTINUE.nextNotFound);
@@ -244,6 +261,8 @@ export function useAppNavigation(
         (item as any).season_id !== undefined ||
         (item as any).series_id !== undefined;
 
+      // Done once the link is there: without one the page stays as it is.
+      let openSeries = () => {};
       if (isEpisodeCWT && mainSeriesId) {
         // item.title/.name are the CW card's composite "Series – Episode"
         // display string (see ContinueWatching.tsx) — using them here as the
@@ -267,36 +286,36 @@ export function useAppNavigation(
           catalogId: item.catalogId || `series_${mainSeriesId}`,
         } as MediaItem;
 
-        setCurrentSeriesItem(seriesObj);
+        openSeries = () => {
+          setCurrentSeriesItem(seriesObj);
 
-        // Only the real previous page goes on the stack — no synthetic
-        // Series/Season frame, since the user never actually visited one.
-        const homeState = {
-          context,
-          items,
-          focusedIndex,
-          currentSeriesItem: null,
-          totalItemsCount,
-          detailItem,
-          showDiscover,
-          variantPickerItem,
-          variantPickerOptions,
-          contentType,
+          // Only the real previous page goes on the stack — no synthetic
+          // Series/Season frame, since the user never actually visited one.
+          const homeState = {
+            context,
+            items,
+            focusedIndex,
+            currentSeriesItem: null,
+            totalItemsCount,
+            detailItem,
+            showDiscover,
+            variantPickerItem,
+            variantPickerOptions,
+            contentType,
+          };
+          setHistory((prev) => [...prev, homeState]);
+          isFromContinueWatching.current = true;
+
+          // Fetched directly (not via fetchData/items) into the dedicated
+          // episodeSnapshot so Next/Prev Episode has the real season list —
+          // see episodeSnapshot's own comment for why this can't go through
+          // the shared fetchData/items path (a background page context, not
+          // pushed to history, still shares `items` with everything else the
+          // app does, and something else calling fetchData afterward silently
+          // overwrote it before this fix).
+          const cwCategory = item.category_id ? String(item.category_id) : ((item as any).cw_category_id ? String((item as any).cw_category_id) : '*');
+          loadEpisodes(String(mainSeriesId), String(activeSeasonId), cwCategory, (resumeItem as any)._episodeCardId, isNewest);
         };
-        setHistory((prev) => [...prev, homeState]);
-        isFromContinueWatching.current = true;
-
-        // Fetched directly (not via fetchData/items) into the dedicated
-        // episodeSnapshot so Next/Prev Episode has the real season list —
-        // see episodeSnapshot's own comment for why this can't go through
-        // the shared fetchData/items path (a background page context, not
-        // pushed to history, still shares `items` with everything else the
-        // app does, and something else calling fetchData afterward silently
-        // overwrote it before this fix).
-        const cwCategory = item.category_id ? String(item.category_id) : ((item as any).cw_category_id ? String((item as any).cw_category_id) : '*');
-        getSeries({ movieId: mainSeriesId, seasonId: activeSeasonId, category: cwCategory })
-          .then((seasonRes) => setEpisodeSnapshot(withSeason(seasonRes.data, String(mainSeriesId), String(activeSeasonId))))
-          .catch((e) => console.error('Failed to load episode list for Next/Prev Episode:', e));
       }
 
       const resumeItem = {
@@ -342,11 +361,16 @@ export function useAppNavigation(
           throw new Error('Fresh stream URL not found.');
         return freshCmd;
       };
-      const link = await askLink();
+      const link = await askLink().catch((error) => {
+        if (isNewest()) throw error;
+        return null;
+      });
+      if (link === null || !isNewest()) return;
 
+      openSeries();
       openPlayer(isEpisodeCWT ? 'series' : 'movie', resumeItem, link, link, askLink, savedResumeTime);
     },
-    [contentType, context, fetchData, focusedIndex, items, totalItemsCount, detailItem, showDiscover, variantPickerItem, variantPickerOptions, setHistory, isFromContinueWatching, openPlayer, setCwRefreshKey]
+    [contentType, context, fetchData, focusedIndex, items, totalItemsCount, detailItem, showDiscover, variantPickerItem, variantPickerOptions, setHistory, isFromContinueWatching, openPlayer, setCwRefreshKey, startChoice, loadEpisodes]
   );
 
   /** A channel's link anew, with the catch-up times of the refused one. */
@@ -371,16 +395,16 @@ export function useAppNavigation(
         addToRecentChannels(item);
         openPlayer('tv', channel, url, url, renewChannel(item.id));
       };
+      const isNewest = startChoice();
       // Search, Sports or an older page may hold a link from before the server's restart.
       if (channelList.isReady()) start(channelList.newest(item));
       else {
         warmVideoPlayer();
-        const mine = (choice.current += 1);
-        void channelList.toPlay(item).then((channel) => { if (choice.current === mine) start(channel); });
+        void channelList.toPlay(item).then((channel) => { if (isNewest()) start(channel); });
       }
       return true;
     },
-    [addToRecentChannels, openPlayer, changePreferences, renewChannel]
+    [addToRecentChannels, openPlayer, changePreferences, renewChannel, startChoice]
   );
 
   // A title (episode or movie). Channels go through playChannel.
@@ -388,7 +412,7 @@ export function useAppNavigation(
     // resumeAt: a movie starts there (another version of the one playing, from the same place).
     async (item: MediaItem, resumeAt?: number) => {
       warmVideoPlayer();
-      choice.current += 1;
+      const isNewest = startChoice();
       if (item.is_episode) {
         try {
           // Prefer the episode's own series/season ids over the ambient
@@ -436,6 +460,7 @@ export function useAppNavigation(
             { itemId: item.id, itemType: 'episode' }
           );
           const { raw, proxied } = await askLink();
+          if (!isNewest()) return;
 
           // Fetched directly (not via fetchData/items — see episodeSnapshot's
           // own comment above) so Next/Prev Episode has the real season list
@@ -444,15 +469,14 @@ export function useAppNavigation(
           const seasonMovieId = item.series_id || context.movieId;
           const seasonId = item.season_id || context.seasonId;
           if (seasonMovieId && seasonId) {
-            getSeries({ movieId: seasonMovieId, seasonId, category: '*' })
-              .then((seasonRes) => setEpisodeSnapshot(withSeason(seasonRes.data, String(seasonMovieId), String(seasonId))))
-              .catch((e) => console.error('Failed to load episode list for Next/Prev Episode:', e));
+            const category = currentSeriesItem?.category_id ? String(currentSeriesItem.category_id) : '*';
+            loadEpisodes(String(seasonMovieId), String(seasonId), category, item.id, isNewest);
           }
 
           openPlayer('series', enrichedItem as any, raw, proxied, async () => (await askLink()).proxied, getResumeTime());
         } catch (err) {
           console.error(err);
-          toast.error('Could not fetch stream URL.');
+          if (isNewest()) toast.error('Could not fetch stream URL.');
         }
         return;
       }
@@ -520,10 +544,11 @@ export function useAppNavigation(
             { itemId: listItemId, itemType: 'movie' }
           );
           const { raw, proxied } = await askLink();
+          if (!isNewest()) return;
           openPlayer('movie', finalMovieItem, raw, proxied, async () => (await askLink()).proxied, resumeAt ?? getResumeTime());
         } catch (err) {
           console.error(err);
-          toast.error('Could not fetch stream details.');
+          if (isNewest()) toast.error('Could not fetch stream details.');
         }
         return;
       }
@@ -534,6 +559,8 @@ export function useAppNavigation(
       openPlayer,
       context,
       currentSeriesItem,
+      startChoice,
+      loadEpisodes,
     ]
   );
 
@@ -680,7 +707,7 @@ export function useAppNavigation(
   );
 
   const closePlayer = useCallback(() => {
-    choice.current += 1;
+    startChoice();
     if (channelChangeTimer.current) {
       clearTimeout(channelChangeTimer.current);
       channelChangeTimer.current = null;
@@ -688,7 +715,7 @@ export function useAppNavigation(
       return;
     }
     window.history.back();
-  }, []);
+  }, [startChoice]);
 
   const playCastedMedia = useCallback(
     (
@@ -699,10 +726,12 @@ export function useAppNavigation(
     ) => {
       const type = castContentType ?? (media.is_episode || media.type === 'series' ? 'series'
         : media.is_playable_movie || media.type === 'movie' ? 'movie' : media.tv_genre_id != null ? 'tv' : 'movie');
-      choice.current += 1;
+      startChoice();
       playLink.begin(type === 'tv' ? renewChannel(media.id)
         : async () => (await resolveStreamUrl(media, media.series_number)).proxied);
       setPlaybackType(type);
+      // Its place comes with the cast (useCastReceiver), not from what played before.
+      setResumePlaybackState(undefined);
       setCurrentItem(media);
       // The cast's own link, never the one left from the last thing played here.
       setRawStreamUrl(castRawStreamUrl ?? castStreamUrl ?? null);
@@ -711,7 +740,7 @@ export function useAppNavigation(
       }
       setStreamUrl(castStreamUrl ?? castRawStreamUrl ?? null);
     },
-    [setContext, playLink, renewChannel]
+    [setContext, playLink, renewChannel, startChoice]
   );
 
   const debounceChannelChange = useCallback(
@@ -782,6 +811,7 @@ export function useAppNavigation(
     startPlayback,
     playChannel,
     renewLink,
+    startChoice,
     episodeSnapshot,
     backTargets,
   };

@@ -1,10 +1,16 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'react-toastify';
 import { isHLSProvider, type MediaProviderAdapter } from '@vidstack/react';
 import { PLAYER_ERRORS } from '@/copy';
 import { errorWords } from '@/utils/playLink';
 import { hlsLibraryUrl } from './hlsLibrary';
+
+// The server cannot be reached for a new link: asked again this often, for this long.
+const AWAY_RETRY_MS = 3000;
+const AWAY_TRIES = 100;
+/** A stream that played this long was a good one: the pauses between tries start small again. */
+const STEADY_MS = 10_000;
 
 // Owns the hls.js error-recovery/retry state machine — extracted from
 // VideoContext.tsx. This is the logic behind the "channel keeps
@@ -17,7 +23,7 @@ export function useHlsRecovery(
   contentType: 'movie' | 'series' | 'tv',
   streamUrl: string | null | undefined,
   playerRef: React.RefObject<any>,
-  onLinkRefused?: (position?: number) => Promise<boolean>
+  onLinkRefused?: (position?: number) => Promise<boolean | 'away'>
 ) {
   const hlsInstanceRef = useRef<any>(null);
   const mediaErrorRecoveryAttempted = useRef(false);
@@ -32,17 +38,38 @@ export function useHlsRecovery(
 
   // A new link is being asked for: the old one's further errors say nothing.
   const renewing = useRef(false);
+  // What plays now, null once the player is closed.
+  const current = useRef<string | null | undefined>(streamUrl);
+  useEffect(() => {
+    current.current = streamUrl;
+    renewing.current = false;
+    return () => { current.current = null; };
+  }, [streamUrl]);
+  /** Tries since the stream last played for a while; one that ends at once keeps its count. */
+  const tries = useRef(0);
+  const playsSince = useRef<number | null>(null);
   const renew = useCallback(async (): Promise<boolean> => {
     renewing.current = true;
     setIsRecovering(true);
+    const mine = streamUrl;
+    const played = playsSince.current;
     try {
       const position = contentType === 'tv' ? undefined : Number(playerRef.current?.currentTime) || undefined;
-      return (await onLinkRefused?.(position)) ?? false;
+      for (let asked = 1; ; asked += 1) {
+        const renewed = (await onLinkRefused?.(position)) ?? false;
+        if (renewed !== 'away' || asked >= AWAY_TRIES) return renewed === true;
+        await new Promise((resolve) => setTimeout(resolve, AWAY_RETRY_MS));
+        // Closed, something else plays, or this one goes on by itself.
+        if (current.current !== mine || playsSince.current !== played) return true;
+      }
     } finally {
-      renewing.current = false;
-      setIsRecovering(false);
+      // A newer stream's errors are its own.
+      if (current.current === mine || current.current === null) {
+        renewing.current = false;
+        setIsRecovering(false);
+      }
     }
-  }, [contentType, onLinkRefused, playerRef]);
+  }, [contentType, onLinkRefused, playerRef, streamUrl]);
   /** 401 or 403: a new link once, as in the TV apps, else the message; the same link never turns good. */
   const refused = useCallback(async (status: number) => {
     if (renewing.current) return;
@@ -52,15 +79,28 @@ export function useHlsRecovery(
   const refusedRef = useRef(refused);
   refusedRef.current = refused;
 
-  // Called whenever playback genuinely succeeds (canplay) or a new stream
-  // starts — clears out retry/recovery bookkeeping from the previous session.
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(retryTimer.current), []);
+  /** A new stream starts: nothing of the last one's recovery is left. */
   const resetRecoveryState = useCallback(() => {
+    // A try still waiting was for what failed before.
+    clearTimeout(retryTimer.current);
+    tries.current = 0;
+    playsSince.current = null;
     setIsRecovering(false);
     isRetrying.current = false;
     setRetryCount(0);
     mediaErrorRecoveryAttempted.current = false;
     lastStatus.current = null;
   }, []);
+
+  /** The stream plays (canplay): not yet known for how long. */
+  const notePlays = useCallback(() => {
+    const count = tries.current;
+    resetRecoveryState();
+    tries.current = count;
+    playsSince.current = Date.now();
+  }, [resetRecoveryState]);
 
   const onProviderChange = useCallback(
     (provider: MediaProviderAdapter | null) => {
@@ -232,12 +272,17 @@ export function useHlsRecovery(
         return;
       }
 
-      if (retryCount < 10) {
+      if (playsSince.current !== null && Date.now() - playsSince.current >= STEADY_MS) tries.current = 0;
+      playsSince.current = null;
+      const tried = tries.current;
+      if (tried < 10) {
+        tries.current = tried + 1;
         isRetrying.current = true;
         setIsRecovering(true);
-        setTimeout(
+        clearTimeout(retryTimer.current);
+        retryTimer.current = setTimeout(
           () => {
-            setRetryCount((prev) => prev + 1);
+            setRetryCount(tried + 1);
             setReloadTrigger((prev) => prev + 1);
             setIsRecovering(false);
             // A remount (reloadTrigger) doesn't change streamUrl, so the
@@ -249,7 +294,7 @@ export function useHlsRecovery(
             // attempt.
             isRetrying.current = false;
           },
-          Math.min(1000 * Math.pow(2, retryCount), 5000)
+          Math.min(1000 * Math.pow(2, tried), 5000)
         );
       } else {
         const status = lastStatus.current;
@@ -257,7 +302,7 @@ export function useHlsRecovery(
         setIsRecovering(false);
       }
     },
-    [retryCount, contentType, streamUrl, playerRef, refused, renew]
+    [contentType, streamUrl, playerRef, refused, renew]
   );
 
   return {
@@ -269,6 +314,7 @@ export function useHlsRecovery(
     setRetryCount,
     setReloadTrigger,
     resetRecoveryState,
+    notePlays,
     onProviderChange,
     handleError,
   };

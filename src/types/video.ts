@@ -13,7 +13,7 @@ export interface VideoPlayerProps {
   rawStreamUrl: string | null;
   onBack: () => void;
   /** The server refuses the link: a new one, a film from `position`. False: there is none. */
-  onLinkRefused?: (position?: number) => Promise<boolean>;
+  onLinkRefused?: (position?: number) => Promise<boolean | 'away'>;
   itemId: string | null;
   seasonId?: string | null;
   categoryId?: string | null;
@@ -35,7 +35,6 @@ export interface VideoPlayerProps {
   toggleFavorite: (item: MediaItem) => void;
   episodes?: MediaItem[];
   onEpisodeSelect?: (item: MediaItem) => void;
-  onLoadMoreEpisodes?: () => Promise<void>;
   initialPlaybackState?: {
     currentTime?: number;
     volume?: number;

@@ -41,7 +41,7 @@ When connected with a token, the provider emits `join_user_room` with the newest
 
 The `receive_cast_command` listener is bound only when `isReceiver` is true. It handles only `command === 'play'`; any other command is ignored, so pause or seek commands need a new branch.
 
-On `play` it shows `Casting from <sender>...`, calls `playCastedMedia(media, streamUrl, rawStreamUrl, contentType)`, and stores `playbackInfo` in `pendingPlaybackState`. The player is not mounted yet when the event arrives, so `App.tsx` passes `resumePlaybackState || pendingPlaybackState` to the player later. If a cast ignores the sender's position, check that this consumer applies it after the player mounts.
+On `play` it shows `Casting from <sender>...`, calls `playCastedMedia(media, streamUrl, rawStreamUrl, contentType)`, and keeps `playbackInfo` with the item cast. The player is not mounted yet when the event arrives, so `App.tsx` passes `resumePlaybackState || castStateOf(currentItem)` to the player later; for anything but the item cast that is nothing, so a title chosen afterwards starts at its own place. If a cast ignores the sender's position, check that this consumer applies it after the player mounts.
 
 ## Key Files
 
@@ -49,5 +49,5 @@ On `play` it shows `Casting from <sender>...`, calls `playCastedMedia(media, str
 - `src/context/useSocket.ts`: `useSocket()` and the context definition.
 - `src/context/SocketContextTypes.ts`: `Device`, `PlaybackInfo`, `SocketContextProps`.
 - `src/context/video/useCasting.ts`: sender-side `handleCast`.
-- `src/hooks/useCastReceiver.ts`: receiver-side listener and `pendingPlaybackState`.
+- `src/hooks/useCastReceiver.ts`: receiver-side listener and `castStateOf`.
 - `src/components/organisms/admin/ActiveSessionsPanel.tsx`, `UserManager.tsx`, `src/components/organisms/layout/Header.tsx`, `src/hooks/useAdminStats.ts`: consume `activeUserCount` and `activeDevices`.

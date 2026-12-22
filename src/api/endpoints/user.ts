@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { MediaItem } from '@/types';
 import { api } from '@/api/client';
+import { onAnswersCleared } from '@/api/responseCache';
 import type { ProgressRecord } from '@/api/types/user';
 import { currentRows } from '@/utils/showProgress';
 
@@ -25,6 +26,8 @@ function invalidateProgressCache() {
   progressInFlight = null;
   progressVersion += 1;
 }
+// Signed out: these are the last viewer's.
+onAnswersCleared(invalidateProgressCache);
 
 /** Progress requests end by themselves: the writer (utils/progressWriter.ts) sends one at a time. */
 const PROGRESS_TIMEOUT_MS = 15_000;

@@ -8,6 +8,7 @@ import React, {
   useEffect,
   useCallback,
   useMemo,
+  useRef,
 } from 'react';
 import { logout as serverLogout } from '@/api/endpoints/auth';
 import { clearResponseCache } from '@/api/responseCache';
@@ -73,6 +74,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   });
   const [loading, setLoading] = useState(true);
+  /** Counts endings of a session: an answer asked for before one is the last viewer's. */
+  const session = useRef(0);
 
   // Dynamically load Google Sign-In SDK
   useEffect(() => {
@@ -90,8 +93,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     createPreferenceChanger<User['preferences']>({
       read: async () => (await getUserProfile()).preferences || {},
       save: async (patch) => {
+        const mine = session.current;
         const { preferences } = await updateUserPreferences(patch);
         if (!preferences) throw new Error('Preferences not saved');
+        if (mine !== session.current) return preferences;
         setUser((prev) => {
           if (!prev) return prev;
           const next = { ...prev, preferences };
@@ -109,9 +114,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const refreshProfile = useCallback(async () => {
     if (!token) return;
+    const mine = session.current;
     try {
       const profile = await getUserProfile();
-      if (profile) {
+      if (profile && mine === session.current) {
         setUser(profile);
         authStorage.set('auth_user', JSON.stringify(profile));
       }
@@ -218,6 +224,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   }, []);
 
   const endSession = useCallback((signedOut: boolean) => {
+    session.current += 1;
     setToken(null);
     setRefreshToken(null);
     setUser(null);
@@ -241,9 +248,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const updatePreferences = useCallback(async (newPrefs: Partial<User['preferences']>) => {
     if (!token || !user) return {};
+    const mine = session.current;
     try {
       const data = await updateUserPreferences(newPrefs);
-      if (data?.preferences) {
+      if (data?.preferences && mine === session.current) {
         const updatedUser = {
           ...user,
           preferences: data.preferences,

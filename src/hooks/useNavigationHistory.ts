@@ -63,6 +63,8 @@ interface UseNavigationHistoryArgs {
   setCurrentItem: (value: MediaItem | null) => void;
   setResumePlaybackState: (value: { currentTime: number } | undefined) => void;
   setCwRefreshKey?: React.Dispatch<React.SetStateAction<number>>;
+  /** The viewer went somewhere else: what was still being opened gives way. */
+  onMove: () => void;
 }
 
 // Owns the history-frame stack (pushFrame/popHistoryFrame/redoNextFrame/
@@ -101,6 +103,7 @@ export function useNavigationHistory({
   setCurrentItem,
   setResumePlaybackState,
   setCwRefreshKey,
+  onMove,
 }: UseNavigationHistoryArgs) {
   const [history, setHistory] = useState<NavFrame[]>([]);
   // Frames popped by Back land here so a subsequent Forward (browser button
@@ -146,13 +149,14 @@ export function useNavigationHistory({
   );
 
   const pushFrame = useCallback(() => {
+    onMove();
     setHistory((prev) => [...prev, currentFrame()]);
     // A fresh forward navigation invalidates whatever was available to redo
     // — same as a real browser tab: navigating somewhere new after going
     // Back clears the old Forward stack instead of leaving a stale branch
     // hanging around.
     setFuture([]);
-  }, [currentFrame]);
+  }, [currentFrame, onMove]);
 
   const applyFrame = useCallback(
     (frame: NavFrame) => {
@@ -214,6 +218,7 @@ export function useNavigationHistory({
   }, [history, currentFrame, applyFrame]);
 
   const redoNextFrame = useCallback(() => {
+    onMove();
     if (future.length === 0) return;
     const nextFrame = future[future.length - 1];
     setFuture((prev) => prev.slice(0, -1));
@@ -223,9 +228,10 @@ export function useNavigationHistory({
     setHistory((prev) => [...prev, currentFrame()]);
 
     applyFrame(nextFrame);
-  }, [future, currentFrame, applyFrame]);
+  }, [future, currentFrame, applyFrame, onMove]);
 
   const restorePreviousFrame = useCallback(() => {
+    onMove();
     if (streamUrl) {
       setStreamUrl(null);
       setRawStreamUrl(null);
@@ -254,7 +260,7 @@ export function useNavigationHistory({
     }
 
     popHistoryFrame();
-  }, [streamUrl, popHistoryFrame, setStreamUrl, setRawStreamUrl, setCurrentItem, setResumePlaybackState, setCwRefreshKey]);
+  }, [streamUrl, onMove, popHistoryFrame, setStreamUrl, setRawStreamUrl, setCurrentItem, setResumePlaybackState, setCwRefreshKey]);
 
   /**
    * Back as in the TV app: what is open closes; on another tab, Back goes Home; on Home the
@@ -357,6 +363,7 @@ export function useNavigationHistory({
    * "it randomly opens the pop-up of the previous title").
    */
   const resetHistory = useCallback((away?: boolean) => {
+    onMove();
     setHistory([]);
     setFuture([]);
     isFromContinueWatching.current = false;
@@ -379,7 +386,7 @@ export function useNavigationHistory({
     if (steps === 0) { land(); return; }
     quietPop.current = land;
     window.history.go(-steps);
-  }, []);
+  }, [onMove]);
 
   // The app opens on Home: this entry is Home's.
   useEffect(() => {

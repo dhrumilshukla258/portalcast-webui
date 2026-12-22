@@ -78,8 +78,13 @@ export function useDiscover() {
     }
   }, []);
 
+  // Home and the Movies / Series tabs share the rows: only the newest tab's answer is shown.
+  const homeTurn = useRef(0);
+  /** Which tab's rows are on screen. */
+  const homeShown = useRef('');
   const fetchRecommendations = useCallback(async (type?: 'movie' | 'series') => {
     if (userId == null) return;
+    const mine = (homeTurn.current += 1);
     setLoadingRecommendations(true);
     const snapKey = `home:${type ?? 'all'}`;
     // Cold start: the last Home seen, at once, while the fresh one loads.
@@ -91,23 +96,38 @@ export function useDiscover() {
     try {
       try {
         const home = await getHome(type);
+        saveSnapshot(userId, snapKey, home);
+        if (mine !== homeTurn.current) return;
+        homeShown.current = snapKey;
         setHomeRows(home.rows);
         setGenreOrder(home.genreOrder);
-        saveSnapshot(userId, snapKey, home);
         setRecommendations([]);
         setRecommendationsBasedOn(null);
         return;
-      } catch {
+      } catch (err) {
+        if (mine !== homeTurn.current) return;
+        // Only an older server has no Home; one that is away now leaves the rows as they are.
+        if ((err as { response?: { status?: number } } | null)?.response?.status !== 404) {
+          console.error('Failed to load Home', err);
+          if (homeShown.current && homeShown.current !== snapKey) {
+            // Another tab's: this one's last seen.
+            homeShown.current = snapKey;
+            setHomeRows(snap?.rows ?? []);
+            setGenreOrder(snap?.genreOrder ?? []);
+          }
+          return;
+        }
         setHomeRows([]);
         setGenreOrder([]);
       }
       const { items, basedOnTitle } = await getRecommendations(type);
+      if (mine !== homeTurn.current) return;
       setRecommendations(items);
       setRecommendationsBasedOn(basedOnTitle);
     } catch (err) {
       console.error('Failed to load recommendations', err);
     } finally {
-      setLoadingRecommendations(false);
+      if (mine === homeTurn.current) setLoadingRecommendations(false);
     }
   }, [userId]);
 

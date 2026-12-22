@@ -71,7 +71,6 @@ export interface VideoContextType {
   onPrevChannel?: () => void;
   onChannelSelect?: (item: any) => void;
   onEpisodeSelect?: (item: any) => void;
-  onLoadMoreEpisodes?: () => Promise<void>;
   playNextEpisode?: () => void;
   playPrevEpisode?: () => void;
 

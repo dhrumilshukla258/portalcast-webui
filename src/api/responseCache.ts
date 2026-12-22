@@ -25,6 +25,8 @@ export const ANSWERS_UPDATED = 'portalcast-answers-updated';
 
 const store = new Map<string, { at: number; data: unknown }>();
 const revalidating = new Set<string>();
+/** Counts clearings: an answer asked for before one is another viewer's or provider's, or from before an edit. */
+let life = 0;
 
 function keyOf(path: string, params?: Record<string, unknown>): string {
   if (!params) return path;
@@ -62,7 +64,9 @@ export function onAnswersCleared(listener: () => void): void {
 }
 
 export function clearResponseCache(): void {
+  life += 1;
   store.clear();
+  revalidating.clear();
   void clearAnswers();
   onCleared.forEach((f) => f());
 }
@@ -78,17 +82,20 @@ export function keepStored(path: string, json: string): void {
 }
 
 onApiMutation(() => clearResponseCache());
+// Another provider profile: nothing kept is its own (the screens load again: hooks/useAnswersUpdated.ts).
+window.addEventListener('config-changed', clearResponseCache);
 
 /** The stored copy was shown: ask the server again; a changed answer replaces it and is announced. */
 function revalidate(path: string, config: RequestConfig | undefined, key: string, storedKey: string, storedJson: string): void {
   if (revalidating.has(key)) return;
   revalidating.add(key);
+  const mine = life;
   // Not the caller's signal: the screen may be gone, the answer is still worth keeping.
   const { signal: _signal, ...rest } = config ?? {};
   void _signal;
   api.get(path, rest)
     .then(({ data }) => {
-      if (data === undefined || data === null) return;
+      if (data === undefined || data === null || mine !== life) return;
       remember(key, data);
       const json = JSON.stringify(data);
       if (json === storedJson) return;
@@ -96,7 +103,7 @@ function revalidate(path: string, config: RequestConfig | undefined, key: string
       window.dispatchEvent(new CustomEvent(ANSWERS_UPDATED, { detail: { path } }));
     })
     .catch(() => { /* offline or failed: the stored copy stays */ })
-    .finally(() => revalidating.delete(key));
+    .finally(() => { if (mine === life) revalidating.delete(key); });
 }
 
 export async function cachedGet<T>(path: string, config?: RequestConfig): Promise<T | undefined> {
@@ -108,9 +115,10 @@ export async function cachedGet<T>(path: string, config?: RequestConfig): Promis
     return structuredClone(hit.data) as T; // callers may mutate what they get
   }
   const storedKey = storedKeyOf(key);
+  const mine = life;
   if (storedKey) {
     const json = await readAnswer(storedKey);
-    if (json) {
+    if (json && mine === life) {
       try {
         const data = JSON.parse(json) as T;
         remember(key, data);
@@ -120,7 +128,7 @@ export async function cachedGet<T>(path: string, config?: RequestConfig): Promis
     }
   }
   const data = (await api.get<T>(path, config)).data;
-  if (data !== undefined && data !== null) {
+  if (data !== undefined && data !== null && mine === life) {
     remember(key, data);
     if (storedKey) void writeAnswer(storedKey, JSON.stringify(data));
   }

@@ -21,6 +21,7 @@ import { useInfiniteScroll } from './useInfiniteScroll';
 
 const EPG_WINDOW_HOURS = 6;
 const EPG_REFRESH_MS = 30 * 60 * 1000;
+const EPG_RETRY_MS = 60 * 1000;
 
 export const getInitialState = (): {
   initialType: 'movie' | 'series' | 'tv';
@@ -217,6 +218,8 @@ export function useMediaLibrary(isDetailOpen: boolean = false) {
   // servers without the endpoint (404) fall back to the whole guide for the session.
   const epgEtagRef = useRef<string | null>(null);
   const epgWindowUnsupportedRef = useRef(false);
+  /** When the guide last came (0: not yet). */
+  const epgLoadedAt = useRef(0);
   const loadEpgData = useCallback(async (opts?: { silent?: boolean }) => {
     try {
       if (!epgWindowUnsupportedRef.current) {
@@ -224,29 +227,35 @@ export function useMediaLibrary(isDetailOpen: boolean = false) {
         if (res.status === 'ok') {
           epgEtagRef.current = res.etag;
           setEpgData(res.body.data ?? {});
+          epgLoadedAt.current = Date.now();
           return;
         }
-        if (res.status === 'not-modified') return;
+        if (res.status === 'not-modified') {
+          epgLoadedAt.current = Date.now();
+          return;
+        }
         epgWindowUnsupportedRef.current = true;
       }
       const response = await getEPG();
-      if (response.data?.data) setEpgData(response.data.data);
+      if (response.data?.data) {
+        setEpgData(response.data.data);
+        epgLoadedAt.current = Date.now();
+      }
     } catch {
       if (!opts?.silent) toast.warn('Could not load program guide.');
     }
   }, []);
 
   // Keep the guide current while on the Live tab (the window only reaches ~6 h ahead). A tab
-  // in the background asks nothing; coming back refreshes it when the last load is too old.
+  // in the background asks nothing; coming back refreshes it when the last load is too old. One
+  // that failed (the network is not back yet after sleep) is asked for again a minute later.
   useEffect(() => {
     if (contentType !== 'tv' || !providerKey) return;
-    let loadedAt = Date.now();
     const refresh = () => {
-      if (document.hidden || Date.now() - loadedAt < EPG_REFRESH_MS - 1000) return;
-      loadedAt = Date.now();
+      if (document.hidden || Date.now() - epgLoadedAt.current < EPG_REFRESH_MS) return;
       void loadEpgData({ silent: true });
     };
-    const timer = setInterval(refresh, EPG_REFRESH_MS);
+    const timer = setInterval(refresh, EPG_RETRY_MS);
     document.addEventListener('visibilitychange', refresh);
     return () => {
       clearInterval(timer);
@@ -259,9 +268,6 @@ export function useMediaLibrary(isDetailOpen: boolean = false) {
       newContext: ContextType,
       typeOverride?: 'movie' | 'series' | 'tv'
     ) => {
-      if (isRestoringFromHistory.current) {
-        return true;
-      }
       const requestId = ++fetchRequestRef.current;
       const isStale = () => fetchRequestRef.current !== requestId;
 
@@ -533,6 +539,8 @@ export function useMediaLibrary(isDetailOpen: boolean = false) {
         return;
       }
       if (
+        // Back just put the page as it was: its scrolling asks for nothing.
+        isRestoringFromHistory.current ||
         isFetchingMore.current ||
         loading ||
         (totalItemsCount > 0 && (items?.length || 0) >= totalItemsCount)
@@ -724,9 +732,18 @@ export function useMediaLibrary(isDetailOpen: boolean = false) {
       });
     };
 
+    // The connection was gone (asleep, offline): the profile may have been switched meanwhile.
+    const handleReconnected = async () => {
+      const now = await getProviderKey().catch(() => null);
+      if (now && providerKey && now !== providerKey) window.dispatchEvent(new Event('config-changed'));
+    };
+
     window.addEventListener('config-changed', handleConfigChange);
-    return () =>
+    window.addEventListener('socket-reconnected', handleReconnected);
+    return () => {
       window.removeEventListener('config-changed', handleConfigChange);
+      window.removeEventListener('socket-reconnected', handleReconnected);
+    };
   }, [fetchData, contentType, loadEpgData, fetchVodCategories, user?.id, providerKey, fetchProviderKey]);
 
   return {

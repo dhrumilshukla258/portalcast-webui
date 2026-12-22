@@ -88,13 +88,14 @@ export const SocketProvider: React.FC<{ children: ReactNode }> = ({
     newSocket.on('active_devices_updated', handleActiveDevicesUpdate);
     newSocket.on('active_devices_list', handleActiveDevicesUpdate);
 
+    // What this page loaded with: the stored one is shared, another tab may have written it already.
+    let currentHash = localStorage.getItem('config_hash');
     newSocket.on('config_changed', (data: { hash: string }) => {
-      const currentHash = localStorage.getItem('config_hash');
       if (currentHash !== data.hash) {
+        currentHash = data.hash;
         localStorage.setItem('config_hash', data.hash);
-        if (currentHash) {
-          window.dispatchEvent(new Event('config-changed'));
-        }
+        // Also the first one heard of: it is sent when something changed.
+        window.dispatchEvent(new Event('config-changed'));
       }
     });
 
@@ -139,7 +140,10 @@ export const SocketProvider: React.FC<{ children: ReactNode }> = ({
     socket.emit('join_user_room', { token: webPlatformAdapter.storage.get('auth_token') || token });
     // Connected again: the token may have expired meanwhile. This request refreshes it, which joins
     // again, and brings the preferences changed while the connection was gone.
-    if (joinedAs.current && joinedAs.current !== socket.id) void refreshProfile();
+    if (joinedAs.current && joinedAs.current !== socket.id) {
+      void refreshProfile();
+      window.dispatchEvent(new Event('socket-reconnected'));
+    }
     joinedAs.current = socket.id;
 
     const handlePreferencesChanged = () => {

@@ -59,11 +59,6 @@ export function useEpisodeLookup(
 
 export interface AdjacentEpisodeResult {
   episode: any | null;
-  // The index that was used for the fallback (list-direction) step — callers
-  // need this raw value (not just `episode`) to detect the "ran off the end,
-  // trigger onLoadMoreEpisodes" case (stepIndex === episodes.length), which
-  // is otherwise indistinguishable from "no next episode at all".
-  stepIndex: number;
 }
 
 // Shared next/prev resolution: number-based lookup first, falling back to
@@ -75,12 +70,12 @@ export function resolveAdjacentEpisode(
   direction: 1 | -1
 ): AdjacentEpisodeResult {
   const { currentIndex, isDescending, getEpNum, byNum } = lookup;
-  if (currentIndex === -1) return { episode: null, stepIndex: -1 };
+  if (currentIndex === -1) return { episode: null };
 
   const curEpNum = getEpNum(episodes[currentIndex]);
   if (!isNaN(curEpNum)) {
     const byNumber = byNum.get(curEpNum + direction);
-    if (byNumber) return { episode: byNumber, stepIndex: -1 };
+    if (byNumber) return { episode: byNumber };
   }
 
   const stepIndex =
@@ -93,7 +88,7 @@ export function resolveAdjacentEpisode(
         : currentIndex - 1;
 
   if (stepIndex >= 0 && stepIndex < episodes.length) {
-    return { episode: episodes[stepIndex], stepIndex };
+    return { episode: episodes[stepIndex] };
   }
-  return { episode: null, stepIndex };
+  return { episode: null };
 }
