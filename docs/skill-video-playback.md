@@ -77,10 +77,14 @@ The effect ("1. Initial Load of main content") runs when `providerKey` and `user
 - `useEpisodeLookup.ts`: memoized current-episode index and `Map<episodeNum, episode>`; `resolveAdjacentEpisode()` looks up by number first, then by list direction.
 - `useProgressTracking.ts`: `saveProgress`, `handleTimeUpdate`, `completePlayback`, `handleEnded`, `playNextEpisode`, `playPrevEpisode`, the periodic and unload save, and the `hasCompletedPlayback` ref. Rules:
   - Saved every 30 s while playing, on unload and on unmount; skipped when `currentTime <= 2`, when at or past 90%, or when the position moved less than 5 s since the last save of the same title (`lastSavedRef`).
-  - Playback completes at 90% of the duration. For a series with a next episode it also writes a zero-progress row for that episode.
+  - Ids: `mediaId` is the series' id (a movie's own id), `itemId` the playing file's id, `item._episodeCardId` the episode's id in the season list. The last two differ on some portals.
+  - Playback completes at 90% of the duration, or with "Next episode" in the last seconds; "Next" earlier only saves the place. The rule and its rows are `utils/showProgress.ts`, the same as the TV app's `ShowProgress.kt` (cases in `tests/shared-cases/finished-episode.json`; row format in the TV repo's `docs/api-contract.md` 6.2): the file's row is completed and stays so; the show's row moves to the next unwatched episode, not started (`findNextEpisode`, also into later seasons), or is completed after the last.
+  - An episode watched again keeps its mark (`meta.watched`). Rewound after its end and saved, it can complete once more.
+  - `getUserProgress()` returns `currentRows`: older apps' rows read as today's. Readers use `continueRows` (one card per show), `continueRowOf` (the series page's episode) and `episodeStates` (marks and bars, by episode or file id), never a lookup by `mediaId`.
+  - A not-started Continue Watching card (`cw_not_started`) has the episode's id; `playContinueWatching` looks its file up before playing.
   - The next-episode button shows in the last `nextEpisodeWindowSeconds(duration)` = `clamp(duration / 20, 30, 90)` seconds (`utils/videoQuality.ts`), series only.
-  - A save with a blank title is skipped (a blank title renders as `??` in the Continue Watching card); a later tick upserts the real one. The same guard covers the next-episode row.
-  - `saveProgress` adds `catalogId` (Discover's `ContentMeta` id, e.g. `movie_123`) when the item has one. `mediaId`/`itemId` are portal file ids and are not valid lookup keys for the "Because You Watched" row.
+  - A save with a blank title is skipped (a blank title renders as `??` in the Continue Watching card); a later tick upserts the real one. The same guard covers the show's row at the next episode.
+  - `saveProgress` adds `catalogId` (Discover's `ContentMeta` id, e.g. `movie_123`) when the item has one. For an episode it falls back to `series_<series id>`. `itemId` is a portal file id and not a valid lookup key for the "Because You Watched" row.
   - Live TV never saves.
 - `useDownloadActions.ts`: `handleCopyLink` and `handleDownload` (including the `<Series> S{season}E{episode}` filename).
 

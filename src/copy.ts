@@ -22,6 +22,8 @@ export const PLAYER_ERRORS = {
   channelUnavailable: "This channel isn't available from your provider right now.",
   titleUnavailable: "This title isn't available from your provider right now.",
   network: 'Network error while streaming',
+  rateLimited: 'Server is rate limiting, retrying…',
+  authExpired: (status: number) => `Stream authorization expired (HTTP ${status})`,
   /** The provider could not start the stream; `status` is its HTTP code when known. */
   providerFailed: (status?: number) =>
     status ? `Your provider couldn't start this stream (error ${status}). Try again later.` : "Your provider couldn't start this stream. Try again later.",
@@ -33,6 +35,7 @@ export const DISCOVER = {
   whatsNew: "What's new",
   becauseYouWatched: (title: string) => `Because you watched ${title}`,
   clearFilters: 'Clear filters',
+  availableVersions: (count: number) => `Available in ${count} versions. Pick one:`,
   couldntOpen: (title: string) => `Couldn't open "${title}"`,
 } as const;
 

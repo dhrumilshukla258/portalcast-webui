@@ -4,7 +4,7 @@ import type { MediaItem } from '@/types';
 import { downsize, AMBIENT_BACKDROP } from '@/utils/imageSize';
 import { continueItemsOf, type ProgressEntry } from '@/utils/continueItems';
 import type { ProgressRecord } from '@/api/types/user';
-import { deleteUserProgress, getUserProgress } from '@/api/endpoints/user';
+import { deleteUserProgress, getUserProgress, removeFromContinue } from '@/api/endpoints/user';
 import MediaCardRow from '@/components/organisms/browse/MediaCardRow';
 import { useTitleMenu } from '@/context/TitleMenuContext';
 import { useLongPress } from '@/hooks/useLongPress';
@@ -122,11 +122,18 @@ const ContinueWatching: React.FC<ContinueWatchingProps> = ({ onClick, progressRe
   );
 
   // Removing asks first (same as the TV app): the × opens a confirm, Cancel is the default.
-  const [confirming, setConfirming] = useState<{ id: string; title: string } | null>(null);
+  const [confirming, setConfirming] = useState<{ item: MediaItem; title: string } | null>(null);
 
   const handleDismiss = useCallback(
-    async (targetId: string) => {
+    async (item: MediaItem) => {
+      const targetId = String(item.id);
       try {
+        // A show: the rows behind its card (utils/showProgress.ts); its watched marks stay.
+        if (item.is_episode) {
+          await removeFromContinue(String((item as any).cw_row_id));
+          onProgressChanged?.();
+          return;
+        }
         await deleteUserProgress(targetId);
         // Also delete progress for any record referencing this ID as its parent/itemId
         const records = await getUserProgress();
@@ -159,8 +166,8 @@ const ContinueWatching: React.FC<ContinueWatchingProps> = ({ onClick, progressRe
     let h = handlers.get(item);
     if (!h) {
       h = {
-        remove: () => setConfirming({ id: String(item.id), title: String(item.title || item.name || 'this title') }),
-        removeNow: () => void dismissRef.current(String(item.id)),
+        remove: () => setConfirming({ item, title: String(item.title || item.name || 'this title') }),
+        removeNow: () => void dismissRef.current(item),
       };
       handlers.set(item, h);
     }
@@ -194,7 +201,7 @@ const ContinueWatching: React.FC<ContinueWatchingProps> = ({ onClick, progressRe
             <h3 className="line-clamp-2 text-lg font-bold text-fg">{confirming.title}</h3>
             <p className="mt-2 text-sm text-fg-muted">Remove it from Continue Watching? Your place in it is forgotten.</p>
             <div className="mt-5 flex gap-3">
-              <Button variant="accent" onClick={() => { const id = confirming.id; setConfirming(null); handleDismiss(id); }}>
+              <Button variant="accent" onClick={() => { const { item } = confirming; setConfirming(null); void handleDismiss(item); }}>
                 Remove
               </Button>
               <Button variant="secondary" data-default-focus="true" autoFocus onClick={() => setConfirming(null)}>

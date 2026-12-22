@@ -1,7 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { MediaItem } from '@/types';
 import type { ProgressRecord } from '@/api/types/user';
-import { timeLeft } from '@/utils/titleFormat';
+import { continueRows, isNotStarted, pointedId } from './showProgress.ts';
+import { timeLeft } from './titleFormat.ts';
 
 export interface ProgressEntry {
   id?: string;
@@ -23,47 +24,21 @@ export interface ProgressEntry {
 }
 
 /**
- * Continue Watching cards from the viewer's progress records, newest first: unfinished,
- * not live TV, one card per title. Shared by the row and the Home hero.
+ * Continue Watching cards from the viewer's progress records (currentRows), newest activity first:
+ * one per show and per movie, as utils/showProgress.ts picks them. Shared by the row and the Home hero.
  */
 export function continueItemsOf(progressRecords: ProgressRecord[]): MediaItem[] {
   const items: MediaItem[] = [];
-  const addedIds = new Set<string>();
 
-  const sortedRecords = progressRecords
-    .filter((record) => !record.completed && record.meta && record.meta.type !== 'tv')
-    .sort((a, b) => {
-      const timeA = a.meta.timestamp || 0;
-      const timeB = b.meta.timestamp || 0;
-      return timeB - timeA;
-    });
-
-  const completedMediaIds = new Set(
-    progressRecords.filter((r) => r.completed).map((r) => r.mediaId)
-  );
-
-  for (const record of sortedRecords) {
+  for (const record of continueRows(progressRecords.filter((r) => r.meta))) {
     try {
       const entry = record.meta as ProgressEntry;
-      const displayId = entry.id || entry.itemId || entry.mediaId || record.mediaId;
+      const isSeries = (entry.is_series ?? 0) === 1 || entry.type === 'series';
+      // A show's card is about the file (or not-started episode) its row points at.
+      const displayId = (isSeries && pointedId(record)) || entry.id || entry.itemId || entry.mediaId || record.mediaId;
+      if (!displayId) continue;
 
-      if (!displayId || addedIds.has(displayId.toString())) continue;
-      if (completedMediaIds.has(displayId.toString())) continue;
-
-      const isSeries = (entry.is_series ?? 0) === 1;
-      // entry.mediaId is the EPISODE's own playback-file id (see saveProgress
-      // in useProgressTracking.ts — it's the raw `mediaId` the video element
-      // is playing), not the series' own id — using it as series_id below
-      // meant playContinueWatching's follow-up "fetch this series' episode
-      // list" call always asked for a series matching an episode's id,
-      // which never exists, so the episode list came back empty and
-      // autoplay/next-episode silently did nothing on every resume,
-      // regardless of which series or episode. entry.catalogId carries the
-      // real portal series id (stamped as `series_{realId}` whenever a
-      // series is opened normally — see setCurrentSeriesItem in
-      // useAppNavigation.ts — and persisted into every progress save from
-      // then on), so prefer stripping that instead; entry.mediaId stays as
-      // a fallback for any older saved record from before catalogId existed.
+      // catalogId carries the series' id ("series_<id>"); rows from before it existed only have mediaId.
       const seriesIdFromCatalog = entry.catalogId?.startsWith('series_')
         ? entry.catalogId.slice('series_'.length)
         : undefined;
@@ -107,16 +82,23 @@ export function continueItemsOf(progressRecords: ProgressRecord[]): MediaItem[] 
         cw_content_type: entry.type,
         cw_category_id: (entry as any).categoryId || null,
 
+        // The next episode of a show, chosen but not begun: `id` is the episode's, not a file's.
+        cw_not_started: isSeries && isNotStarted(record),
+        // The stored row behind the card (removing the card).
+        cw_row_id: record.mediaId,
+        cw_episode_title: isSeries ? entry.episodeTitle || '' : undefined,
         cw_episode_card_id: (entry as any).episodeCardId || entry.itemId || null,
 
         // The wide card (design-system.md): the title's backdrop from the server, and
-        // "Episode title · 23 min left" under the title.
+        // "S1·Episode title · 23 min left" under the title.
         cw_backdrop: (record as any).backdrop_path || undefined,
         cw_show_title: entry.title,
-        cw_detail: [isSeries ? entry.episodeTitle : undefined, timeLeft(entry.duration - entry.currentTime)]
-          .filter(Boolean).join(' · ') || undefined,
+        // "S1·Pilot · 23 min left", as on the TV app (DiscoverViewModel.toContinueEntry).
+        cw_detail: [
+          isSeries ? [entry.series_number != null ? `S${entry.series_number}` : undefined, entry.episodeTitle?.trim() ? entry.episodeTitle : undefined].filter(Boolean).join('·') : undefined,
+          timeLeft(entry.duration - entry.currentTime),
+        ].filter(Boolean).join(' · ') || undefined,
       } as any);
-      addedIds.add(displayId.toString());
     } catch (err) {
       console.error(`Failed to parse CW entry for record`, record, err);
     }

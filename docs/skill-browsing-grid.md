@@ -28,10 +28,10 @@ const isSeasonEpisodes = contentType === 'series' && !!context.movieId && !!cont
 
 The season tabs and episode list fetch through `hooks/useSeasonEpisodes.ts`, which calls `getSeries()` directly. There is no `fetchData`, no `context` change and no `fetchRequestRef`. Because `context.seasonId` stays unset, the hook stamps `season_id` on each episode so `startPlayback` resolves the right season.
 
-- Seasons sort with Season 1 first and Specials (season 0) last (`seasonNumberOf` in `utils/seasonNumber.ts`: `season_number`, else "Season N" / "SN" in the name, else list position; never the first number in the name).
+- Seasons sort with Season 1 first and Specials (season 0) last (`seasonNumberOf` in `utils/seasonNumber.ts`: `season_number`, else `number`, else "Season N" / "SN" in the name, else list position; never the first number in the name).
 - The page opens on the season being watched (from the series' progress row), else the first season.
 - A season of up to `MAX_EPISODE_PAGES = 15` pages (the TV app's limit) loads whole, `PAGE_BATCH = 2` pages at a time. Episodes are always in episode order (`inEpisodeOrder`: the number in the name, else `episode_num`, else the place in the list; the TV app's `sortEpisodes`; cases in `tests/shared-cases/episode-order.json`), also after more pages load. A longer season loads page 1 and pages more on scroll (`IntersectionObserver` sentinel, `rootMargin: '400px'`).
-- The resumed episode is found by `findResumeEpisode` (`utils/resumeEpisode.ts`: playback ids, then title). The hook loads more pages (up to `MAX_EPISODE_PAGES`) until it appears; the page scrolls to it, marks it and focuses it.
+- The resumed episode is found by `findResumeEpisode` (`utils/resumeEpisode.ts`: the episode's id, playback ids, then title). The hook loads more pages (up to `MAX_EPISODE_PAGES`) until it appears; the page scrolls to it, marks it and focuses it.
 - Every `getSeries()` call passes `category` (`seriesItem.category_id` or `*`). Without it the API returns no episodes. A new call site must pass it too.
 - Season switches are guarded by a `cancelled` flag in the effect. `loadMore` is not: a load-more still in flight when the user switches seasons appends the old season's page to the new list.
 
@@ -43,7 +43,7 @@ Image URLs are `item.screenshot_uri` when it starts with `http`, else `${baseUrl
 
 - Two layouts: a TV-app poster (art, rating top right, caption under it) and the web card with hover scale, an optional "More" button (title menu) and `ChannelBadge` for `network`. A theme can replace the web card (`usePart('Card', ...)`); TV apps always use the classic one.
 - Fallback when there is no poster or it fails (`imageError`, reset when `screenshot_uri` changes): initials (`displayTitle.substring(0, 2).toUpperCase()`, `??` for a blank title) on a gradient tile. The poster uses native `loading="lazy"`; there is no backdrop layer.
-- Top right: a `Local` / `Local · 4K` badge for local-library items, else the rating (`ratingLabel(item.rating_best)`), hidden once completed (a green dot shows instead).
+- Top right: a `Local` / `Local · 4K` badge for local-library items, else the rating (`ratingLabel(item.rating_best)`: the server's text as it is, "8" or "8.4", as the TV app shows it), hidden once completed (a green dot shows instead).
 - IPTV offline (`utils/iptvHealth.ts`): cards of IPTV titles dim to 35% opacity; local items stay bright.
 - `isLoading` (Discover's "resolving this click" spinner) also gates the click handler, so a second click cannot start a second resolve.
 
@@ -51,7 +51,7 @@ Image URLs are `item.screenshot_uri` when it starts with `http`, else `${baseUrl
 
 It never fetches its list. It takes `progressRecords` from the app-level cache (`useMediaLibrary`) and derives items with `continueItemsOf`. "Refresh" means the parent re-renders it with new records (`cwRefreshKey` in `MainContentGrid` props, incremented by `onProgressChanged`).
 
-Its one fetch is `handleDismiss`: delete the record, re-list progress, and delete every record whose `meta` references the same id (a season or episode row can point at a parent series). This runs only on an explicit remove. The × opens a confirm dialog ("Remove it from Continue Watching?") with Cancel focused; the title menu's "Remove from Continue Watching" removes at once. `skipFirst` drops the first item when the Home hero (`ContinueHero`) already shows it. The card text comes from `cw_*` fields built in `utils/continueItems.ts`, kept apart from the composed `title` so a resume does not re-derive a series name from the display string.
+Its one fetch is `handleDismiss`: for a show `removeFromContinue` (the rows behind its card, `rowsToRemove` in `utils/showProgress.ts`; finished episodes keep their marks), for a movie the record and every record whose `meta` references the same id. This runs only on an explicit remove. The × opens a confirm dialog ("Remove it from Continue Watching?") with Cancel focused; the title menu's "Remove from Continue Watching" removes at once. `skipFirst` drops the first item when the Home hero (`ContinueHero`) already shows it. The card text comes from `cw_*` fields built in `utils/continueItems.ts`, kept apart from the composed `title` so a resume does not re-derive a series name from the display string.
 
 ## `MediaInfoHeader.tsx`
 

@@ -18,7 +18,7 @@ import { readAnswer, writeAnswer, clearAnswers } from '@/utils/answerStore';
 // - Only completed responses are stored; an aborted request is simply not cached.
 
 const TTL_MS = 10 * 60 * 1000;
-const MAX_ENTRIES = 200;
+const MAX_ENTRIES = 150;
 
 /** Window event: a stored answer was shown and the server's differs. `detail.path` is its path. */
 export const ANSWERS_UPDATED = 'portalcast-answers-updated';

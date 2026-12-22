@@ -1,9 +1,14 @@
 // Small labels shared by cards and detail pages (design-system.md, Cards and Detail page).
 
-/** "8.4" for a real rating above 0, else null (no badge). */
+/**
+ * The rating as the server wrote it ("8.4", "8"), else null (no badge): blank, "-" and a number
+ * not above 0 show nothing. The TV app's Ratings.label (cases in tests/shared-cases/rating-label.json).
+ */
 export function ratingLabel(r: string | number | undefined | null): string | null {
-  const n = parseFloat(String(r ?? ''));
-  return n > 0 ? n.toFixed(1) : null;
+  const s = String(r ?? '');
+  if (s.trim() === '' || s === '-') return null;
+  const n = Number(s);
+  return Number.isNaN(n) || n > 0 ? s : null;
 }
 
 /** "23 min left", "1h 12m left"; undefined under a minute or when unknown. */

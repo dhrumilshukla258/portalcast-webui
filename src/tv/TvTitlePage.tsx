@@ -385,7 +385,7 @@ export const TvSeriesDetail: React.FC<{
               <div ref={listRef} onFocus={onListFocus} className={`hide-scrollbar -mx-2 mt-2 min-h-0 flex-1 overflow-y-auto px-2 py-2 transition-opacity ${s.loadingEpisodes ? 'opacity-40' : ''}`}>
                 {s.episodes.length === 0 && !s.loadingEpisodes && <p className="py-6 text-[15px] text-slate-400">No episodes in this season.</p>}
                 {s.episodes.map((ep, i) => {
-                  const rec = s.progressByMediaId.get(String(ep.id));
+                  const state = s.stateByEpisode.get(String(ep.id));
                   const isResume = s.resumeEpisode?.id === ep.id;
                   return (
                     <EpisodeRow
@@ -394,8 +394,8 @@ export const TvSeriesDetail: React.FC<{
                       index={i}
                       seriesTitle={seriesTitle}
                       isResume={isResume}
-                      watched={rec?.completed}
-                      progress={isResume ? Number(s.continueRecord?.meta?.progressPercent) || undefined : Number(rec?.meta?.progressPercent) || undefined}
+                      watched={state?.watched}
+                      progress={isResume ? Number(s.continueRecord?.meta?.progressPercent) || undefined : state?.percent}
                       onPlay={onPlayEpisode}
                     />
                   );

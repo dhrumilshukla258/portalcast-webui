@@ -12,6 +12,7 @@ import CategorySidebar from './main-content-grid/CategorySidebar';
 import MobileCategoryDrawer from './main-content-grid/MobileCategoryDrawer';
 import { useResizableWidth } from '@/hooks/useResizableWidth';
 import { isTvApp } from '@/utils/helpers';
+import { episodeStates } from '@/utils/showProgress';
 import type { MediaItem, ContextType, ChannelGroup, EPG_List } from '@/types';
 import type { ProgressRecord } from '@/api/types/user';
 
@@ -158,6 +159,8 @@ const MainContentGrid = React.memo(
       return map;
     }, [progressRecords]);
 
+    const stateByEpisode = React.useMemo(() => episodeStates(progressRecords), [progressRecords]);
+
     const categoryById = React.useMemo(() => {
       const map = new Map<string, string>();
       for (const cat of vodCategories) map.set(String(cat.id), cat.title);
@@ -227,6 +230,7 @@ const MainContentGrid = React.memo(
                 context={context}
                 handleItemClick={handleItemClick}
                 progressByMediaId={progressByMediaId}
+                stateByEpisode={stateByEpisode}
                 categoryById={categoryById}
               />
             );

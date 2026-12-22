@@ -3,7 +3,8 @@ import type { MediaItem } from '@/types';
 import type { ProgressRecord } from '@/api/types/user';
 import EpisodeAccordionRow from '@/components/molecules/EpisodeAccordionRow';
 import { URL_PATHS } from '@/api/config';
-import { latestUnfinished } from '@/utils/resumeEpisode';
+import { findResumeEpisode } from '@/utils/resumeEpisode';
+import { continueRowOf, episodeStates } from '@/utils/showProgress';
 
 interface SeasonEpisodesPageProps {
   seriesItem: MediaItem;
@@ -31,15 +32,13 @@ const SeasonEpisodesPage: React.FC<SeasonEpisodesPageProps> = ({
     return uri.startsWith('http') ? uri : `${baseUrl}/api/images${uri}`;
   }, [seriesItem.screenshot_uri, baseUrl]);
 
-  // Built once instead of a .find() per rendered episode row.
-  const progressByMediaId = useMemo(() => {
-    const map = new Map<string, ProgressRecord>();
-    for (const record of progressRecords) map.set(String(record.mediaId), record);
-    return map;
-  }, [progressRecords]);
+  const stateByEpisode = useMemo(() => episodeStates(progressRecords), [progressRecords]);
 
-  // The episode the viewer is in the middle of: marked and scrolled to, once.
-  const resumeEpisode = useMemo(() => latestUnfinished(progressRecords, episodes), [progressRecords, episodes]);
+  // The episode the viewer is in the middle of, or the next one: marked and scrolled to, once.
+  const resumeEpisode = useMemo(
+    () => findResumeEpisode(continueRowOf(progressRecords, seriesItem.id), episodes),
+    [progressRecords, seriesItem.id, episodes]
+  );
   const resumeRowRef = useRef<HTMLButtonElement | null>(null);
   const scrolledTo = useRef<string | null>(null);
   useEffect(() => {
@@ -78,7 +77,7 @@ const SeasonEpisodesPage: React.FC<SeasonEpisodesPageProps> = ({
         ) : (
           <>
             {episodes.map((ep, index) => {
-              const record = progressByMediaId.get(String(ep.id));
+              const state = stateByEpisode.get(String(ep.id));
               const isResume = resumeEpisode?.id === ep.id;
               return (
                 <EpisodeAccordionRow
@@ -87,8 +86,8 @@ const SeasonEpisodesPage: React.FC<SeasonEpisodesPageProps> = ({
                   item={ep}
                   index={index}
                   seriesTitle={seriesItem.title || seriesItem.name}
-                  isCompleted={record?.completed}
-                  progressPercent={Number(record?.meta?.progressPercent) || undefined}
+                  isCompleted={state?.watched}
+                  progressPercent={state?.percent}
                   isResume={isResume}
                   onPlay={onPlayEpisode}
                   isDefaultFocus={resumeEpisode ? isResume : index === 0}

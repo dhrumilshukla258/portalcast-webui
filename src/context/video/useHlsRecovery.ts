@@ -21,6 +21,8 @@ export function useHlsRecovery(
   const hlsInstanceRef = useRef<any>(null);
   const mediaErrorRecoveryAttempted = useRef(false);
   const isRetrying = useRef(false);
+  // The last 401, 403 or 429 a failure named: it picks the words when retries run out.
+  const lastStatus = useRef<number | null>(null);
 
   const [retryCount, setRetryCount] = useState(0);
   const [reloadTrigger, setReloadTrigger] = useState(0);
@@ -34,6 +36,7 @@ export function useHlsRecovery(
     isRetrying.current = false;
     setRetryCount(0);
     mediaErrorRecoveryAttempted.current = false;
+    lastStatus.current = null;
   }, []);
 
   const onProviderChange = useCallback(
@@ -117,6 +120,11 @@ export function useHlsRecovery(
     async (event: any) => {
       if (isRetrying.current) return;
       const error = event?.detail || event?.error || playerRef.current?.error || playerRef.current?.state?.error;
+
+      // The HTTP status the failure names, for the words the TV app uses for them.
+      const named = /\b(401|403|429)\b/.exec(String(error?.message ?? error ?? ''));
+      lastStatus.current = named ? Number(named[1]) : lastStatus.current;
+      if (lastStatus.current === 429) toast.info(PLAYER_ERRORS.rateLimited, { toastId: 'stream-rate-limited' });
 
       let is404 = false;
       if (
@@ -202,7 +210,8 @@ export function useHlsRecovery(
           Math.min(1000 * Math.pow(2, retryCount), 5000)
         );
       } else {
-        toast.error(PLAYER_ERRORS.network);
+        const status = lastStatus.current;
+        toast.error(status === 401 || status === 403 ? PLAYER_ERRORS.authExpired(status) : PLAYER_ERRORS.network);
         setIsRecovering(false);
       }
     },

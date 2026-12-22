@@ -2,6 +2,7 @@
 import type { MediaItem } from '@/types';
 import { api } from '@/api/client';
 import type { ProgressRecord } from '@/api/types/user';
+import { currentRows, rowsToRemove } from '@/utils/showProgress';
 
 // getUserProgress() is called independently from several unrelated places
 // (media library mount, Continue Watching load, video playback resume,
@@ -20,6 +21,7 @@ function invalidateProgressCache() {
   progressCache = null;
 }
 
+/** The viewer's progress rows, older apps' rows read as today's (utils/showProgress.ts currentRows). */
 export const getUserProgress = async (): Promise<ProgressRecord[]> => {
   if (progressInFlight) return progressInFlight;
   if (progressCache && Date.now() - progressCache.timestamp < PROGRESS_CACHE_TTL_MS) {
@@ -29,7 +31,7 @@ export const getUserProgress = async (): Promise<ProgressRecord[]> => {
   progressInFlight = (async () => {
     try {
       const response = await api.get<ProgressRecord[]>('/user/progress');
-      const data = response.data || [];
+      const data = currentRows(response.data || []);
       progressCache = { data, timestamp: Date.now() };
       return data;
     } finally {
@@ -62,6 +64,12 @@ export const deleteUserProgress = async (
   const response = await api.delete<{ success: boolean }>(`/user/progress/${encodeURIComponent(mediaId)}`);
   invalidateProgressCache();
   return response.data;
+};
+
+/** Takes a card off Continue Watching: every stored row that would bring it back (`cardRowId`: cw_row_id). */
+export const removeFromContinue = async (cardRowId: string): Promise<void> => {
+  const stored = (await api.get<ProgressRecord[]>('/user/progress')).data || [];
+  for (const id of rowsToRemove(stored, cardRowId)) await deleteUserProgress(id);
 };
 
 /** The title menu: mark a title (content id, "movie_123") watched or not (servers from 2026-10-22). */

@@ -13,11 +13,16 @@ import { initialContext } from './useMediaLibrary';
 import { resolveStreamUrl } from './resolveStreamUrl';
 import { useNavigationHistory } from './useNavigationHistory';
 import { warmVideoPlayer } from '@/utils/loadVideoPlayer';
+import { continueItemsOf } from '@/utils/continueItems';
 
 // Next/previous channel tunes this long after the last press (a held key skips the ones between).
 // Each channel that settles opens a stream on the provider, so flipping at a normal pace must not
 // open every channel on the way. The Android TV app waits as long.
 const CHANNEL_SETTLE_MS = 800;
+
+/** A season's episodes, each saying its season and show: "next episode" starts from these alone. */
+const withSeason = (episodes: MediaItem[] | undefined, seriesId: string, seasonId: string): MediaItem[] =>
+  (episodes || []).map((ep) => ({ ...ep, series_id: ep.series_id || seriesId, season_id: ep.season_id || seasonId }));
 
 function getResumeTime(): number | undefined {
   return undefined;
@@ -146,7 +151,10 @@ export function useAppNavigation(
       let savedResumeTime = item.resumeTime;
       try {
         const records = await getUserProgress();
-        const record = records.find(r => String(r.mediaId) === String(item.id));
+        // A show's position is its card's; a movie's is the row under its id.
+        const card = item.is_episode ? continueItemsOf(records).find((c) => String(c.id) === String(item.id)) : undefined;
+        if (card) savedResumeTime = card.resumeTime;
+        const record = item.is_episode ? undefined : records.find(r => String(r.mediaId) === String(item.id));
         if (record) {
           savedResumeTime = record.completed ? 0 : Number(record.progress) || Number(record.meta?.currentTime) || 0;
           if (record.meta?.playbackFileId)
@@ -156,7 +164,20 @@ export function useAppNavigation(
         /* ignore */
       }
 
+      // The next episode, not started: its card has the episode's id, and its file (which the
+      // progress is kept under) is looked up as the series page does.
+      let episodeFile: MediaItem | undefined;
+      if ((item as any).cw_not_started) {
+        episodeFile = await getMedia({
+          movieId: (item as any).series_id,
+          seasonId: item.season_id,
+          episodeId: item.id,
+          category: '*',
+        }).then((res) => res.data?.[0], () => undefined);
+      }
+
       const playbackId =
+        episodeFile?.id ||
         (item as any).playbackFileId ||
         (item as any).stream_id ||
         (item as any).episode_id ||
@@ -227,12 +248,13 @@ export function useAppNavigation(
         // overwrote it before this fix).
         const cwCategory = item.category_id ? String(item.category_id) : ((item as any).cw_category_id ? String((item as any).cw_category_id) : '*');
         getSeries({ movieId: mainSeriesId, seasonId: activeSeasonId, category: cwCategory })
-          .then((seasonRes) => setEpisodeSnapshot(seasonRes.data || []))
+          .then((seasonRes) => setEpisodeSnapshot(withSeason(seasonRes.data, String(mainSeriesId), String(activeSeasonId))))
           .catch((e) => console.error('Failed to load episode list for Next/Prev Episode:', e));
       }
 
       const resumeItem = {
         ...item,
+        id: episodeFile?.id || item.id,
         title: item.title || item.name,
         name: item.name || item.title,
         // Same catalogId stamping as the direct movie-click path and the
@@ -336,6 +358,8 @@ export function useAppNavigation(
           const enrichedItem = {
             ...episodeFile,
             _episodeCardId: item.id,
+            // The season it is in, for its progress rows.
+            season_id: item.season_id || context.seasonId || undefined,
             series_number: item.series_number,
           };
 
@@ -366,7 +390,7 @@ export function useAppNavigation(
           const seasonId = item.season_id || context.seasonId;
           if (seasonMovieId && seasonId) {
             getSeries({ movieId: seasonMovieId, seasonId, category: '*' })
-              .then((seasonRes) => setEpisodeSnapshot(seasonRes.data || []))
+              .then((seasonRes) => setEpisodeSnapshot(withSeason(seasonRes.data, String(seasonMovieId), String(seasonId))))
               .catch((e) => console.error('Failed to load episode list for Next/Prev Episode:', e));
           }
 

@@ -3,6 +3,7 @@ import { URL_PATHS } from '@/api/config';
 import type { DiscoverVariant } from '@/api/endpoints/discover';
 import Dialog from '@/components/ui/Dialog';
 import Button from '@/components/ui/Button';
+import { DISCOVER } from '@/copy';
 import { parseVariantLabel } from '@/utils/variantLabels';
 
 interface VariantPickerModalProps {
@@ -29,7 +30,7 @@ const VariantPickerModal: React.FC<VariantPickerModalProps> = ({ isOpen, title, 
       <h3 id="variant-modal-title" className="mb-1 text-xl font-bold text-fg">
         {title}
       </h3>
-      <p className="mb-5 text-sm text-fg-muted">This title is available in multiple versions — pick one:</p>
+      <p className="mb-5 text-sm text-fg-muted">{DISCOVER.availableVersions(variants.length)}</p>
 
       <div className="grid max-h-136 grid-cols-3 gap-3 overflow-y-auto custom-scrollbar">
         {variants.map((variant, index) => {

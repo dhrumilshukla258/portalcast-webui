@@ -59,7 +59,7 @@ const SeriesOverviewPage: React.FC<SeriesOverviewPageProps> = ({
     loadMore,
     continueRecord,
     resumeEpisode,
-    progressByMediaId,
+    stateByEpisode,
   } = useSeasonEpisodes(seriesItem, seasons, progressRecords);
   const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null);
 
@@ -94,13 +94,8 @@ const SeriesOverviewPage: React.FC<SeriesOverviewPageProps> = ({
     });
   }, [resumeEpisode]);
 
-  // Best-effort "Continue Watching" for this series — a progress record saved against the
-  // series' own id (not a specific episode) carries the last-played episode's info in meta.
-  const continueEntry = useMemo(() => {
-    const record = progressRecords.find((r) => String(r.mediaId) === String(seriesItem.id));
-    if (!record || record.completed) return null;
-    return record;
-  }, [progressRecords, seriesItem.id]);
+  // "Continue Watching" for this series: the show's row carries the episode's info in meta.
+  const continueEntry = continueRecord;
 
   const continueImageUrl = useMemo(() => {
     const uri = continueEntry?.meta?.screenshot_uri;
@@ -191,7 +186,7 @@ const SeriesOverviewPage: React.FC<SeriesOverviewPageProps> = ({
                 <p className="py-4 text-center text-sm text-fg-subtle">No episodes found for this season.</p>
               ) : (
                 episodes.map((ep, index) => {
-                  const record = progressByMediaId.get(String(ep.id));
+                  const state = stateByEpisode.get(String(ep.id));
                   const isResume = resumeEpisode?.id === ep.id;
                   return (
                     <EpisodeAccordionRow
@@ -200,8 +195,8 @@ const SeriesOverviewPage: React.FC<SeriesOverviewPageProps> = ({
                       item={ep}
                       index={index}
                       seriesTitle={seriesItem.title || seriesItem.name}
-                      isCompleted={record?.completed}
-                      progressPercent={isResume ? Number(continueRecord?.meta?.progressPercent) || undefined : Number(record?.meta?.progressPercent) || undefined}
+                      isCompleted={state?.watched}
+                      progressPercent={isResume ? Number(continueRecord?.meta?.progressPercent) || undefined : state?.percent}
                       isResume={isResume}
                       onPlay={onPlayEpisode}
                       isDefaultFocus={resumeEpisode ? isResume : index === 0}

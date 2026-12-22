@@ -3,6 +3,7 @@ import EpisodeCard from '@/components/molecules/EpisodeCard';
 import TvChannelListCard from '@/components/molecules/TvChannelListCard';
 import type { MediaItem, ContextType } from '@/types';
 import type { ProgressRecord } from '@/api/types/user';
+import type { EpisodeState } from '@/utils/showProgress';
 
 interface MediaGridProps {
   items: MediaItem[];
@@ -13,6 +14,7 @@ interface MediaGridProps {
   context: ContextType;
   handleItemClick: (item: MediaItem) => void;
   progressByMediaId: Map<string, ProgressRecord>;
+  stateByEpisode: Map<string, EpisodeState>;
   categoryById: Map<string, string>;
 }
 
@@ -25,6 +27,7 @@ const MediaGrid: React.FC<MediaGridProps> = ({
   context,
   handleItemClick,
   progressByMediaId,
+  stateByEpisode,
   categoryById,
 }) => {
   if (loading && items.length === 0) {
@@ -56,17 +59,12 @@ const MediaGrid: React.FC<MediaGridProps> = ({
             isFocused={false}
           />
         ) : isEpisodeList ? (
-          (() => {
-            const record = progressByMediaId.get(String(item.id));
-            return (
-              <EpisodeCard
-                key={`${item.id}-${index}`}
-                item={item}
-                onClick={handleItemClick}
-                isCompleted={record?.completed}
-              />
-            );
-          })()
+          <EpisodeCard
+            key={`${item.id}-${index}`}
+            item={item}
+            onClick={handleItemClick}
+            isCompleted={stateByEpisode.get(String(item.id))?.watched}
+          />
         ) : (
           (() => {
             const record = progressByMediaId.get(String(item.id));

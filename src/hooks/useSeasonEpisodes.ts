@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAnswersUpdated } from '@/hooks/useAnswersUpdated';
 import { getSeries } from '@/api/endpoints/series';
 import { findResumeEpisode } from '@/utils/resumeEpisode';
+import { continueRowOf, episodeStates } from '@/utils/showProgress';
 import { seasonMatches } from '@/utils/seasonIds';
 import { inEpisodeOrder } from '@/utils/episodeInfo';
 import type { MediaItem } from '@/types';
@@ -36,11 +37,8 @@ export function useSeasonEpisodes(seriesItem: MediaItem, seasons: MediaItem[], p
   const episodesUpdated = useAnswersUpdated('/v2/series');
   const episodesUpdatedRef = useRef(0);
 
-  // The series' own progress row: the episode the viewer is in the middle of.
-  const continueRecord = useMemo(() => {
-    const record = progressRecords.find((r) => String(r.mediaId) === String(seriesItem.id));
-    return record && !record.completed ? record : null;
-  }, [progressRecords, seriesItem.id]);
+  // The show's progress row: the episode the viewer is in the middle of, or the next one.
+  const continueRecord = useMemo(() => continueRowOf(progressRecords, seriesItem.id), [progressRecords, seriesItem.id]);
 
   // Open on the season being watched (else the first), rather than requiring a click
   // before any episodes show — the same as the TV app.
@@ -140,16 +138,13 @@ export function useSeasonEpisodes(seriesItem: MediaItem, seasons: MediaItem[], p
     }
   };
 
-  const progressByMediaId = useMemo(() => {
-    const map = new Map<string, ProgressRecord>();
-    for (const record of progressRecords) map.set(String(record.mediaId), record);
-    return map;
-  }, [progressRecords]);
+  const stateByEpisode = useMemo(() => episodeStates(progressRecords), [progressRecords]);
 
   // The episode being resumed, once its page is loaded. Portals list newest first, so it is
   // often not on page 1: keep loading pages (bounded) until it shows up.
   const resumeEpisode = useMemo(
-    () => (continueRecord && seasonMatches(selectedSeasonId, continueRecord.meta?.seasonId) ? findResumeEpisode(continueRecord, episodes) : null),
+    // A row without a season (older web apps) is looked for in the season on screen.
+    () => (continueRecord && (!continueRecord.meta?.seasonId || seasonMatches(selectedSeasonId, continueRecord.meta.seasonId)) ? findResumeEpisode(continueRecord, episodes) : null),
     [continueRecord, episodes, selectedSeasonId],
   );
   useEffect(() => {
@@ -168,6 +163,6 @@ export function useSeasonEpisodes(seriesItem: MediaItem, seasons: MediaItem[], p
     loadMore: () => loadMore.current(),
     continueRecord,
     resumeEpisode,
-    progressByMediaId,
+    stateByEpisode,
   };
 }
