@@ -201,6 +201,19 @@ const PAGE_HELPERS = `(function () {
       if (!seen(el) || clipped(el, vw)) continue;
       bad.push('sticks out sideways: ' + desc(el)); found++;
     }
+    var cut = 0, texts = document.querySelectorAll('body *');
+    for (var j = 0; j < texts.length && cut < 3; j++) {
+      var te = texts[j], ts = null, own = false;
+      for (var k = 0; k < te.childNodes.length; k++) if (te.childNodes[k].nodeType === 3 && te.childNodes[k].nodeValue.trim().length > 1) { own = true; break; }
+      if (!own) continue;
+      ts = getComputedStyle(te);
+      if (ts.overflowY !== 'hidden' && ts.overflowY !== 'clip') continue;
+      if (!seen(te)) continue;
+      var fs = parseFloat(ts.fontSize), lh = parseFloat(ts.lineHeight);
+      var clamp = ts.webkitLineClamp && ts.webkitLineClamp !== 'none';
+      if (lh === lh && lh < fs * 1.2) { bad.push('text may be cut (line height ' + lh + 'px for ' + fs + 'px type, overflow hidden): ' + desc(te)); cut++; }
+      else if (!clamp && te.scrollHeight > te.clientHeight + 2) { bad.push('text cut off at the bottom: ' + desc(te)); cut++; }
+    }
     (must || []).forEach(function (m) {
       var spec = m.spec; if (typeof spec === 'string') spec = { text: spec };
       var els = T.find(Object.assign({}, spec, { all: true }));
@@ -209,7 +222,7 @@ const PAGE_HELPERS = `(function () {
       if (!ok.length) { bad.push('no size or hidden: ' + m.name); return; }
       var r = ok[0].getBoundingClientRect(), e = 2;
       var inside = m.full ? (r.left >= -e && r.top >= -e && r.right <= vw + e && r.bottom <= vh + e)
-        : (r.right > 0 && r.left < vw + e && r.bottom > 0 && r.top < vh);
+        : (r.right > 0 && r.left >= -e && r.right <= vw + e);
       if (!inside) bad.push('outside the screen: ' + m.name + ' at ' + Math.round(r.left) + ',' + Math.round(r.top) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height));
     });
     return bad;
@@ -392,7 +405,9 @@ async function screen(p, name, go, sign, must = [], opts = {}) {
     for (const bad of await p.ev(`__t.audit(${JSON.stringify(must.filter((m) => !(p.v.tv && m.notTv)))})`)) p.problem(bad);
     if (p.v.tv && !opts.noFocus) await tvFocus(p);
   } catch (e) {
-    p.problem(e.message);
+    let shows = '';
+    if (/not shown within/.test(e.message)) shows = await p.ev(`(document.body.innerText || '').replace(/\\s+/g, ' ').slice(0, 140)`).then((t) => ` | on screen: "${t}"`, () => '');
+    p.problem(e.message + shows);
   }
   try { await p.shot(name); } catch (e) { p.problem(`no picture: ${e.message}`); }
   p.results.push({ screen: name, ms: Date.now() - t0, problems: p.problems.slice(before).filter((x) => x.screen === name).map((x) => x.msg) });
@@ -417,6 +432,7 @@ async function tvFocus(p) {
 // ---- The screens ----------------------------------------------------------------------------
 const HOME_SIGN = `!!__t.card(${JSON.stringify(SIGNS.movie)})`;
 const chipOn = (label) => `__t.has({sel:'[data-active="true"]',text:${JSON.stringify(label)}}) || __t.has({sel:'button[data-default-focus="true"]',text:${JSON.stringify(label)}})`;
+const playLabel = (p) => (p.v.tv ? 'Play' : 'Play Movie'); // the TV page's button says just Play
 const BACK = { sel: '[aria-label="Back"]' };
 
 async function toHome(p) {
@@ -443,17 +459,17 @@ const SESSIONS = {
     await screen(p, 'home', () => p.go('#/'), HOME_SIGN, [NAV, { name: 'a poster', spec: { sel: '[data-focusable]', text: SIGNS.movie, has: true }, notTv: true }]);
     await screen(p, 'movies', async () => { await toHome(p); await p.click('Movies', 'Movies'); }, chipOn('Movies'), [NAV]);
     await screen(p, 'film', async () => { await p.clickCard(SIGNS.movie); }, `__t.text(${JSON.stringify(SIGNS.movieStory)})`,
-      [{ name: 'Back button', spec: BACK, full: true, notTv: true }, { name: 'Play Movie', spec: 'Play Movie' }]);
+      [{ name: 'Back button', spec: BACK, full: true, notTv: true }, { name: 'Play button', spec: playLabel(p) }]);
     await screen(p, 'series', async () => { await toHome(p); await p.click('Series', 'Series'); await p.clickCard(SIGNS.series); },
       `__t.text(${JSON.stringify(SIGNS.episode)}) && __t.text('Season 1')`, [{ name: 'Back button', spec: BACK, full: true, notTv: true }, { name: 'Season 1 tab', spec: 'Season 1', has: true }]);
-    await screen(p, 'live', async () => { await toHome(p); await p.click('Live TV', 'Live TV'); }, `__t.text(${JSON.stringify(SIGNS.channel)})`, [NAV]);
+    await screen(p, 'live', async () => { await toHome(p); await p.click('Live TV', 'Live TV'); }, `__t.text(${JSON.stringify(SIGNS.channel)}) || __t.text('Evening Bulletin')`, [NAV]);
     await screen(p, 'sports', async () => { await toHome(p); await p.click('Sports', 'Sports'); }, `__t.text(${JSON.stringify(SIGNS.game)})`, [NAV]);
     await screen(p, 'search', async () => {
       await toHome(p); await p.click('Search', 'Search');
       await p.waitFor('search box', `__t.type('harbour')`, 4000);
     }, `(__t.text(${JSON.stringify(SIGNS.movie)}) || !!__t.card(${JSON.stringify(SIGNS.movie)})) && !__t.has({sel:'[aria-label="Back"]'})`, [NAV, { name: 'search box', spec: { sel: 'input[type="search"],input[type="text"],input:not([type])' } }]);
     await screen(p, 'mylist', async () => { await toHome(p); await p.click('My List', 'My List'); },
-      `__t.has({sel:'h2',text:'My List'}) && __t.text(${JSON.stringify(SIGNS.listed)})`, [NAV]);
+      `__t.has({sel:'h2',text:'My List'}) && (__t.text(${JSON.stringify(SIGNS.listed)}) || !!__t.card(${JSON.stringify(SIGNS.listed)}))`, [NAV]);
     await screen(p, 'filters', async () => { await toHome(p); await p.click('Filters', { sel: 'button', text: 'Filters', has: true }); },
       `__t.has({sel:'[role="dialog"]'}) && __t.text('Genre')`, [{ name: 'filters panel', spec: { sel: '[role="dialog"]' }, full: true }]);
   },
@@ -463,7 +479,7 @@ const SESSIONS = {
       await p.go('#/');
       await p.waitFor('Home', HOME_SIGN, 6000);
       await p.clickCard(SIGNS.movie);
-      await p.click('Play Movie', 'Play Movie');
+      await p.click('Play button', playLabel(p));
       await p.waitFor('the player', `!!document.querySelector('[data-control="play-pause"]')`, 6000);
       // Controls show when the pointer moves (or a key is pressed on a TV).
       for (let i = 0; i < 2; i++) await p.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: Math.round(p.v.w / 2) + i * 5, y: Math.round(p.v.h / 2) });

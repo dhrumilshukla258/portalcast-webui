@@ -114,6 +114,9 @@ function api(method, p, q, body) {
   const get = method === 'GET';
   // Auth
   if (get && p === '/auth/google/client-id') return json({ clientId: null });
+  if (get && p === '/auth/jellyfin/enabled') return json({ enabled: false });
+  if (get && p === '/media/info') return json({ subtitles: [] });
+  if (get && p === '/v2/health/iptv') return json({ iptv: 'online' });
   if (get && p === '/auth/setup/status') return json({ needsSetup: false, minPasswordLength: 8 });
   if (method === 'POST' && p === '/auth/device/code') return json({ deviceCode: 'dev-demo', userCode: DEVICE_CODE, verificationUrl: `${ORIGIN}/#/verify`, expiresIn: 600 });
   if (method === 'POST' && p === '/auth/device/poll') return json({ status: 'pending' });

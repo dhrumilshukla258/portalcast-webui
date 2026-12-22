@@ -129,7 +129,7 @@ const Info: React.FC<{ item: MediaItem; details: TitleDetails | null; extraMeta?
       {logo && !logoFailed ? (
         <img src={downsize(logo, 'w500')} alt={title} className="mb-4 max-h-[120px] max-w-[360px] object-contain object-left" onError={() => setLogoFailed(true)} />
       ) : (
-        <h1 className="mb-3 line-clamp-2 text-[34px] font-bold leading-[1.1] text-white">{title}</h1>
+        <h1 className="mb-3 line-clamp-2 text-[34px] font-bold leading-[1.25] text-white">{title}</h1>
       )}
       {meta.length > 0 && (
         <p className="text-[15px] font-medium text-slate-300">

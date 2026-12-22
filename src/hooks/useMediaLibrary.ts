@@ -618,6 +618,9 @@ export function useMediaLibrary(isDetailOpen: boolean = false) {
         contentType: type,
       };
 
+      // A tab chosen on purpose loads at once: the 500 ms "restoring a Back frame" block
+      // (useNavigationHistory) would otherwise drop this fetch and leave Live TV empty.
+      isRestoringFromHistory.current = false;
       if (type === 'tv') setChannelGroups([]);
       setContentType(type);
       if (rememberPreference) updatePreferences({ preferredContentType: type });

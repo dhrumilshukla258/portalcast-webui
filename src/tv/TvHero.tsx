@@ -55,7 +55,7 @@ const TvHero: React.FC<{ item: MediaItem | null; children?: React.ReactNode }> =
         {children}
         {item && (
           <div key={title} className="tv-fade-in mt-auto mb-5 w-[560px] text-left">
-            <h1 className="line-clamp-2 text-[40px] font-bold leading-[1.1] text-white">{title}</h1>
+            <h1 className="line-clamp-2 text-[40px] font-bold leading-[1.25] text-white">{title}</h1>
             {it?.cw_episode && <p className="mt-2 truncate text-[15px] font-medium text-slate-200">{it.cw_episode}</p>}
             {meta.length > 0 && (
               <p className="mt-2 truncate text-[14px] font-medium text-slate-300">
