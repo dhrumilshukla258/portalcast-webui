@@ -35,7 +35,7 @@ const ContinueHero: React.FC<ContinueHeroProps> = ({ progressRecords, onResume }
       {/* Faded into the page from the left and from the bottom. */}
       <div className="absolute inset-0 bg-linear-to-r from-surface-3 via-surface-3/80 to-transparent sm:via-surface-3/70" />
       <div className="absolute inset-0 bg-linear-to-t from-surface-3/90 via-transparent to-transparent" />
-      <div className="relative flex min-h-56 max-w-xl flex-col justify-end gap-3 p-5 sm:min-h-72 sm:p-8">
+      <div className="relative flex min-h-56 max-w-xl flex-col justify-end gap-3 p-5 sm:min-h-72 sm:p-8 text-left">
         <span className="text-xs font-bold uppercase tracking-wider text-accent">Continue watching</span>
         {details?.logo ? (
           <img src={details.logo} alt={title} className="max-h-20 max-w-[min(100%,360px)] object-contain object-left sm:max-h-24" />

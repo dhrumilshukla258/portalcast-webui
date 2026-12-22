@@ -667,7 +667,7 @@ const FLOW_SESSIONS = {
     });
   },
   // An episode ends: the next one is offered (button in the last seconds), starts by itself, and Home's
-  // Continue Watching holds one card of the show.
+  // Home goes on with the show, once.
   'flow-next': async (p) => {
     const S = serverOf(p.ctx);
     await p.open(true);
@@ -685,18 +685,10 @@ const FLOW_SESSIONS = {
       await p.ev(`(function(){var v=${VIDEO};v.currentTime=v.duration-0.4;})()`);
       await p.waitFor('the next episode starts', `__t.has({sel:'.ui-toast',text:'Salt Wind',has:true})`, 8000);
       await afterReload(p);
-      await p.waitFor('the Continue Watching row', `__t.has({sel:'h1,h2,h3,h4',text:'Continue Watching',has:true})`, 6000);
-      const n = await p.ev(`(function(){
-        var heads = __t.find({sel:'h1,h2,h3,h4'}), me = __t.find({sel:'h1,h2,h3,h4',text:'Continue Watching',has:true})[0], end = null;
-        for (var i = 0; i < heads.length; i++) if (heads[i] === me) { end = heads[i + 1] || null; break; }
-        var cards = __t.find({sel:'[data-focusable]'}).filter(function(c){
-          if (((c.getAttribute('title') || '') + ' ' + (c.innerText || '')).indexOf(${JSON.stringify(SIGNS.series)}) < 0) return false;
-          if (!(me.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING)) return false;
-          return !end || !!(end.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_PRECEDING);
-        });
-        return cards.filter(function(c){ return !cards.some(function(o){ return o !== c && o.contains(c); }); }).length;
-      })()`);
-      if (n !== 1) throw new Error(`Continue Watching has ${n} cards of ${SIGNS.series} (wanted 1)`);
+      // The one title being watched is Home's big picture; the row under it starts with the second one.
+      await p.waitFor('Home goes on with the second episode', `__t.has({sel:'h2',text:${JSON.stringify(SIGNS.series)}}) && __t.has({sel:'span',text:'Salt Wind',has:true})`, 6000);
+      const rows = await p.ev(`__t.find({sel:'h1,h2,h3,h4',text:'Continue Watching',has:true}).length`);
+      if (rows) throw new Error(`${SIGNS.series} is in Continue Watching twice: the big picture and the row`);
     });
   },
   // The guide shows for a channel (what is on now).
