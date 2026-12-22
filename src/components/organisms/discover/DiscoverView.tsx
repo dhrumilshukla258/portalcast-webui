@@ -17,6 +17,7 @@ import { useAnswersUpdated } from '@/hooks/useAnswersUpdated';
 import type { MediaItem } from '@/types';
 import { isTvApp } from '@/utils/helpers';
 import { DISCOVER } from '@/copy';
+import { filterLine } from '@/utils/discoverFilterText';
 import TvHero from '@/tv/TvHero';
 import { TvFocusedItemContext } from '@/tv/TvHeroContext';
 
@@ -399,6 +400,7 @@ const DiscoverView: React.FC<DiscoverViewProps> = ({
   const peopleRow = onOpenPeople ? <PeopleRow kind={activeType ?? 'all'} onSeeAll={() => onOpenPeople(activeType ?? 'all')} /> : null;
   const contentNode = hasActiveFilter ? (
     <>
+      <p className="mb-3 px-2 text-left text-sm text-fg-muted sm:px-0">{filterLine(activeFilters, filteredEntry?.total)}</p>
       {/* A genuinely new filter combo (nothing cached for it yet) shows a
           skeleton grid instead of switching straight from "Action's real
           tiles" to "zero tiles, spinner below" — same empty-then-pop the

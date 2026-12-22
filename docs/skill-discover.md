@@ -54,7 +54,8 @@ Six filters, in this order (`DIMENSION_ORDER`): Genre, Language, Country, Channe
 - Genre is multi-pick. A press cycles required, then excluded ("Not X"), then off (`cycleGenre`); `genreParams` turns that into the `genre` (all required) and `notGenre` API parameters. The other filters take one value.
 - `variant="row"` (default): a row of selectors, each opening its own list; a **Clear filters** button resets all. `variant="phone"`: a "Filters" button opening a full-screen panel (a side panel from `sm` up), with "Clear filters" and optional `links` under "Sources".
 - Channel / Platform and IMDb rating show only when the server returns the `networks` / `imdbRatings` facets (`DiscoverFacets`; both optional).
-- Language names come from `Intl.DisplayNames`, with `LANGUAGE_NAME_OVERRIDES` for codes it cannot resolve (TMDB's `cn` reads as Cantonese).
+- The line above filtered titles (`filterLine` in `utils/discoverFilterText.ts`) names everything set, in the same order, and the count: `Drama, not Horror · Hindi · IMDb 7+ (12)`; the TV app's is the same.
+- Language names (same file) come from `Intl.DisplayNames`, with `LANGUAGE_NAME_OVERRIDES` for codes it cannot resolve (TMDB's `cn` reads as Cantonese).
 - `network` also shows on cards as a `ChannelBadge` (logo, else the name).
 
 ## Person pages

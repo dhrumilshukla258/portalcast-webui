@@ -38,6 +38,8 @@ export const DISCOVER = {
   becauseYouWatched: (title: string) => `Because you watched ${title}`,
   clearFilters: 'Clear filters',
   noMatch: 'Nothing matches these filters.',
+  noLanguage: 'No language',
+  imdbAtLeast: (rating: string) => `IMDb ${rating}+`,
   availableVersions: (count: number) => `Available in ${count} versions. Pick one:`,
   couldntOpen: (title: string) => `Couldn't open "${title}"`,
 } as const;

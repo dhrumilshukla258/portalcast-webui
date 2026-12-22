@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { ChevronDown, ChevronLeft, ChevronRight, X, Check, Ban, SlidersHorizontal } from 'lucide-react';
 import type { DiscoverFacets } from '@/api/endpoints/discover';
 import { DISCOVER } from '@/copy';
+import { DIMENSION_ORDER, displayLabel, genreLabel } from '@/utils/discoverFilterText';
 
 export type DiscoverFilterKey = 'genre' | 'country' | 'language' | 'network' | 'theme' | 'imdb';
 export type SingleFilterKey = Exclude<DiscoverFilterKey, 'genre'>;
@@ -42,8 +43,6 @@ export function genreParams(genres: string[] | undefined): { genre?: string; not
   return { genre: yes.length ? yes.join(',') : undefined, notGenre: no.length ? no.join(',') : undefined };
 }
 
-const genreLabel = (v: string) => (v.startsWith('-') ? `not ${v.slice(1)}` : v);
-
 export function hasAnyActiveFilter(activeFilters: ActiveDiscoverFilters): boolean {
   return (
     (activeFilters.genre?.length ?? 0) > 0 ||
@@ -79,56 +78,6 @@ const DIMENSION_LABELS: Record<DiscoverFilterKey, string> = {
   theme: 'Mood',
   imdb: 'IMDb rating',
 };
-
-// Same selectors, same order as the TV app (Letterboxd's "Browse by" line).
-const DIMENSION_ORDER: DiscoverFilterKey[] = ['genre', 'language', 'country', 'network', 'theme', 'imdb'];
-
-// TMDB's originalLanguage is an ISO 639-1 code (e.g. "hi", "ta") — display the
-// full name instead of the raw code. Only holds overrides Intl.DisplayNames
-// can't resolve correctly (non-standard/placeholder codes) — every real
-// ISO 639-1 code is resolved generically below instead of hand-maintaining
-// a list that will always be missing whatever code the catalog turns up next.
-const LANGUAGE_NAME_OVERRIDES: Record<string, string> = {
-  cn: 'Cantonese', // TMDB's own code for Cantonese (Mandarin/Chinese is zh)
-  xx: 'No Language',
-  // Real ISO 639-1 codes that Intl.DisplayNames still fails to resolve on at
-  // least one real runtime (confirmed via the deployed TV app) — likely a
-  // reduced/small-icu ICU data build lacking full CLDR coverage for less
-  // common languages, common on embedded/TV WebKit. Explicit overrides avoid
-  // depending on runtime ICU completeness for these specific codes.
-  ab: 'Abkhazian',
-  cr: 'Cree',
-  dz: 'Dzongkha',
-  os: 'Ossetian',
-  bo: 'Tibetan',
-  ik: 'Inupiaq',
-  ks: 'Kashmiri',
-};
-
-let languageDisplayNames: Intl.DisplayNames | undefined;
-try {
-  languageDisplayNames = new Intl.DisplayNames(['en'], { type: 'language' });
-} catch {
-  // Older TV browsers (e.g. Tizen webkit) may not implement Intl.DisplayNames —
-  // fall back to the raw code (uppercased) below rather than crashing.
-}
-
-function languageName(code: string): string {
-  const lower = code.toLowerCase();
-  if (LANGUAGE_NAME_OVERRIDES[lower]) return LANGUAGE_NAME_OVERRIDES[lower];
-  try {
-    const name = languageDisplayNames?.of(lower);
-    if (name && name.toLowerCase() !== lower) return name;
-  } catch {
-    // Intl.DisplayNames throws on a code it doesn't recognize as valid at all.
-  }
-  return code.toUpperCase();
-}
-
-function displayLabel(dimension: DiscoverFilterKey, value: string): string {
-  if (dimension === 'imdb') return `${value}+`;
-  return dimension === 'language' ? languageName(value) : value;
-}
 
 function valuesFor(facets: DiscoverFacets, dimension: DiscoverFilterKey) {
   switch (dimension) {

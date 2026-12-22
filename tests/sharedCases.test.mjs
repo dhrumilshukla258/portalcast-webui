@@ -12,6 +12,7 @@ import { createProgressWriter } from '../src/utils/progressWriter.ts';
 import {
   continueRowOf, continueRows, currentRows, episodeStates, findNextEpisode, finishedRows, isEnded, playingRows, pointedId, savedPosition,
 } from '../src/utils/showProgress.ts';
+import { filterLine } from '../src/utils/discoverFilterText.ts';
 import { ratingLabel } from '../src/utils/titleFormat.ts';
 import { seasonNumberOrNull } from '../src/utils/seasonNumber.ts';
 
@@ -306,6 +307,14 @@ test('a finished episode keeps its mark and the show goes on with the next one, 
         assert.deepEqual(stored.sort(), viewer.fill(c.rows).sort(), `rows: ${name}`);
       }
     }
+  }
+});
+
+test('the line above filtered titles names everything that is set', () => {
+  for (const c of cases('filter-line.json')) {
+    const genre = [...(c.genres ?? []), ...(c.notGenres ?? []).map((g) => `-${g}`)];
+    const filters = { genre, language: c.language, country: c.country, network: c.channel, theme: c.mood, imdb: c.imdb };
+    assert.equal(filterLine(filters, c.total ?? undefined), c.line);
   }
 });
 
