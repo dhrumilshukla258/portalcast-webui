@@ -259,6 +259,12 @@ export function useAppNavigation(
       if (streamTitle) urlParams.title = streamTitle;
       const streamCategory = item.genres_str || item.tv_genre_id || item.category_id;
       if (streamCategory) urlParams.category = String(streamCategory);
+      // Which title it is, as the other play paths say: `id` can be a file of it.
+      const titleId = isEpisodeCWT ? (item as any)._episodeCardId || (item as any).cw_episode_card_id : item.id;
+      if (titleId) {
+        urlParams.itemId = titleId;
+        urlParams.itemType = isEpisodeCWT ? 'episode' : 'movie';
+      }
 
       const linkData = (await getMovieUrl(urlParams)) as Record<string, any>;
       const freshCmd = linkData?.js?.cmd || linkData?.cmd;
