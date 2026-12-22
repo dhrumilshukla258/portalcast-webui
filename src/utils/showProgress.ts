@@ -174,38 +174,10 @@ function indexShows(rows: ProgressRecord[]) {
 
 /**
  * The rows as this rule writes them, whichever app wrote them: an older web app's hand-over rows
- * become the finished episode's completed row and a show row at the next episode. A show row whose
- * episode was finished since (the show row could not be written) is `ended`. Everything that reads
- * progress reads these (getUserProgress); nothing is written back.
+ * become the finished episode's completed row and a show row at the next episode. Everything that
+ * reads progress reads these (getUserProgress); nothing is written back.
  */
-export const currentRows = (rows: ProgressRecord[]): ProgressRecord[] => withEnded(withoutHandOvers(rows));
-
-function withEnded(rows: ProgressRecord[]): ProgressRecord[] {
-  const finished = new Map<string, ProgressRecord>();
-  for (const r of newestFirst(rows).reverse()) {
-    if (!r.completed || !isSeriesRow(r) || isShowRow(r)) continue;
-    for (const id of episodeIdsOf(r).concat(text(r.mediaId))) finished.set(id, r);
-  }
-  if (finished.size === 0) return rows;
-  const replaced = new Map<ProgressRecord, ProgressRecord>();
-  indexShows(rows).showRows.forEach((own) => {
-    const top = own[0];
-    if (top.completed || isEnded(top)) return;
-    const done = newestFirst(episodeIdsOf(top).map((id) => finished.get(id)).filter((r): r is ProgressRecord => !!r))[0];
-    if (!done || activityAt(done) <= activityAt(top)) return;
-    const topMeta = metaOf(top);
-    const doneMeta = metaOf(done);
-    replaced.set(top, {
-      ...top,
-      progress: done.progress,
-      updatedAt: done.updatedAt,
-      meta: { ...topMeta, ...doneMeta, title: doneMeta.title || topMeta.title, mediaId: topMeta.mediaId, ended: true },
-    });
-  });
-  return replaced.size === 0 ? rows : rows.map((r) => replaced.get(r) ?? r);
-}
-
-function withoutHandOvers(rows: ProgressRecord[]): ProgressRecord[] {
+export function currentRows(rows: ProgressRecord[]): ProgressRecord[] {
   if (!rows.some(isHandOver)) return rows;
   const shows = indexShows(rows);
   const replaced = new Map<ProgressRecord, ProgressRecord>();
@@ -219,12 +191,14 @@ function withoutHandOvers(rows: ProgressRecord[]): ProgressRecord[] {
     const finished = text(m.itemId);
     const showId = rawId((plain.find((r) => !metaOf(r).mirrorOf) ?? plain[0])?.mediaId) || key;
     const show = { mediaId: showId, ...(known ? { catalogId: shows.catalogIds.get(key) ?? `series_${showId}` } : {}) };
-    if (text(row.mediaId) === finished) {
+    // The finished file's own row; the next one's too when it was watched before (`watched`: the server).
+    const file = text(row.mediaId);
+    if (file === finished || m.watched === true) {
       added.push({
         ...row,
         completed: true,
         meta: {
-          type: 'series', is_series: 1, id: finished, itemId: finished, playbackFileId: finished, ...show,
+          type: 'series', is_series: 1, id: file, itemId: file, playbackFileId: file, ...show,
           title: m.title, name: m.name, seasonId: m.seasonId, categoryId: m.categoryId, timestamp: m.timestamp,
         },
       });
@@ -303,7 +277,8 @@ export function episodeStates(rows: ProgressRecord[]): Map<string, EpisodeState>
     const finished = r.completed || isEnded(r);
     ids.forEach((id) => {
       out.set(id, {
-        watched: finished || m.watched === true || !!out.get(id)?.watched,
+        // On the show's row the server's `watched` is about the show, not this episode.
+        watched: finished || (!showRow && m.watched === true) || !!out.get(id)?.watched,
         percent: finished || !percent ? undefined : percent,
       });
     });
@@ -311,17 +286,10 @@ export function episodeStates(rows: ProgressRecord[]): Map<string, EpisodeState>
   return out;
 }
 
-/**
- * Where a file starts: its own row, or the show's when that is newer (the file's row is not written
- * while its mark is unknown). 0 = from the start.
- */
+/** Where a file starts: what its row says. 0 = from the start. */
 export function savedPosition(rows: ProgressRecord[], fileId: unknown): number {
   const file = text(fileId);
-  const row = newestFirst(rows).find((r) => {
-    if (!isSeriesRow(r)) return text(r.mediaId) === file;
-    if (pointedId(r) !== file) return false;
-    return text(r.mediaId) === file || (isShowRow(r) && !isNotStarted(r) && !metaOf(r).markedWatched);
-  });
+  const row = rows.find((r) => text(r.mediaId) === file && (!isSeriesRow(r) || pointedId(r) === file));
   return row && !row.completed && !isEnded(row) && positionOf(row) > STARTED_SEC ? positionOf(row) : 0;
 }
 
@@ -415,43 +383,59 @@ const episodeMeta = (ep: PlayingEpisode, position: number, duration: number, now
 });
 
 /** `meta.alsoWatched` of the show's row, which every write of it carries on. */
-const carried = (rows: ProgressRecord[] | null, seriesId: string, more: string[] = []): { alsoWatched?: string[] } => {
-  const row = rows?.find((r) => isSeriesRow(r) && text(r.mediaId) === seriesId);
+const carried = (rows: ProgressRecord[], seriesId: string, more: string[] = []): { alsoWatched?: string[] } => {
+  const row = rows.find((r) => isSeriesRow(r) && text(r.mediaId) === seriesId);
   const ids = Array.from(new Set((row ? alsoWatchedOf(row) : []).concat(more)));
   return ids.length > 0 ? { alsoWatched: ids } : {};
 };
 
-/**
- * An episode in progress: its file's row and the show's row. An episode finished before says so
- * (`watched`) while it is watched again. `rows` null (they could not be read): the file's row may
- * hold a mark nobody knows of, so only the show's row is written.
- */
-export function playingRows(ep: PlayingEpisode, position: number, duration: number, now: number, rows: ProgressRecord[] | null): ProgressWrite[] {
-  const watched = !!rows && !!episodeStates(rows).get(ep.fileId)?.watched;
-  const meta = { ...episodeMeta(ep, position, duration, now), ...(watched ? { watched: true } : {}) };
-  const file = { mediaId: ep.fileId, progress: position, completed: false, meta };
-  const show = { ...file, mediaId: ep.seriesId, meta: { ...meta, ...carried(rows, ep.seriesId) } };
-  if (ep.fileId === ep.seriesId) return rows ? [show] : [];
-  return rows ? [file, show] : [show];
-}
-
-/** An episode watched to its end: its file's row, written first (null: the file has the show's id). */
-export function finishedFileRow(ep: PlayingEpisode, duration: number, now: number): ProgressWrite | null {
-  if (ep.fileId === ep.seriesId) return null;
-  return { mediaId: ep.fileId, progress: duration, completed: true, meta: episodeMeta(ep, duration, duration, now) };
+/** `after` with the marks of the row it replaces, as the server keeps them (viewer_writes.rs keep_marks). */
+export function keepMarks(before: ProgressWrite, after: ProgressWrite): ProgressWrite {
+  const watched = !after.completed && !isShowRow(after) && (before.completed || before.meta.watched === true);
+  const also = Array.from(new Set(alsoWatchedOf(before).concat(alsoWatchedOf(after))));
+  if (!watched && also.length === 0) return after;
+  return { ...after, meta: { ...after.meta, ...(watched ? { watched: true } : {}), ...(also.length > 0 ? { alsoWatched: also } : {}) } };
 }
 
 /**
- * The show's row after an episode was finished: at the next one, not started; completed after the
- * last (`next` null); at the finished one (`ended`) when the next could not be looked up. Null: it
- * has no title to show.
+ * What to send for a row this device could not store when it was written: the row itself, or, when
+ * another device wrote a newer one since, that one with this one's marks; null when it has them.
  */
-export function showRowAfter(ep: PlayingEpisode, duration: number, next: NextEpisode | null | undefined, now: number, rows: ProgressRecord[] | null): ProgressWrite | null {
-  const also = carried(rows, ep.seriesId, ep.fileId === ep.seriesId ? [ep.fileId, ep.episodeId] : []);
-  const atEnd = { ...episodeMeta(ep, duration, duration, now), ...also };
-  if (next === null) return { mediaId: ep.seriesId, progress: duration, completed: true, meta: atEnd };
-  if (!ep.title) return null;
-  if (next === undefined) return { mediaId: ep.seriesId, progress: duration, completed: false, meta: { ...atEnd, ended: true } };
+export function keptRow(kept: ProgressWrite, stored: ProgressRecord[]): ProgressWrite | null {
+  const now = stored.find((r) => r.mediaId === kept.mediaId && !metaOf(r).mirrorOf);
+  if (!now || activityAt(now) <= (Number(kept.meta.timestamp) || 0)) return kept;
+  const merged = keepMarks(kept, { mediaId: now.mediaId, progress: now.progress, completed: now.completed, meta: metaOf(now) });
+  const same = merged.meta.watched === metaOf(now).watched && alsoWatchedOf(merged).length === alsoWatchedOf(now).length;
+  return same ? null : merged;
+}
+
+/** An episode in progress: its file's row, which says so when it was finished before, and the show's. */
+export function playingRows(ep: PlayingEpisode, position: number, duration: number, now: number, rows: ProgressRecord[]): ProgressWrite[] {
+  const meta = episodeMeta(ep, position, duration, now);
+  const watched = !!episodeStates(rows).get(ep.fileId)?.watched;
+  const show = { mediaId: ep.seriesId, progress: position, completed: false, meta: { ...meta, ...carried(rows, ep.seriesId) } };
+  if (ep.fileId === ep.seriesId) return [show];
+  return [{ mediaId: ep.fileId, progress: position, completed: false, meta: { ...meta, ...(watched ? { watched } : {}) } }, show];
+}
+
+/**
+ * An episode watched to its end: its file's row (none when the file has the show's id), then the
+ * show's, at the finished episode until the next one is looked up.
+ */
+export function finishedRows(ep: PlayingEpisode, duration: number, now: number, rows: ProgressRecord[]): ProgressWrite[] {
+  const meta = episodeMeta(ep, duration, duration, now);
+  const own = ep.fileId === ep.seriesId;
+  const out: ProgressWrite[] = own ? [] : [{ mediaId: ep.fileId, progress: duration, completed: true, meta }];
+  const also = carried(rows, ep.seriesId, own ? [ep.fileId, ep.episodeId] : []);
+  // Without a title its card would read "??".
+  if (ep.title) out.push({ mediaId: ep.seriesId, progress: duration, completed: false, meta: { ...meta, ...also, ended: true } });
+  return out;
+}
+
+/** The show's row once the next episode is known: at it, not started; completed after the last (null). */
+export function showRowAfter(ep: PlayingEpisode, duration: number, next: NextEpisode | null, now: number, rows: ProgressRecord[]): ProgressWrite {
+  const also = carried(rows, ep.seriesId);
+  if (!next) return { mediaId: ep.seriesId, progress: duration, completed: true, meta: { ...episodeMeta(ep, duration, duration, now), ...also } };
   const e = next.episode;
   const id = String(e.id);
   const meta = {

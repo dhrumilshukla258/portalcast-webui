@@ -215,6 +215,7 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
     onLoadMoreEpisodes,
     streamUrl,
     resetRecoveryState,
+    positionChosen: initialPlaybackState?.currentTime !== undefined,
   });
 
   const { copied, handleCopyLink, handleDownload } = useDownloadActions({

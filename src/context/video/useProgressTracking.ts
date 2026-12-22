@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { nextEpisodeWindowSeconds } from '@/utils/videoQuality';
-import type { PlayingEpisode, ProgressWrite } from '@/utils/showProgress';
+import { finishedRows, playingRows, type PlayingEpisode } from '@/utils/showProgress';
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { toast } from 'react-toastify';
 import { progressWriter } from '@/api/progress';
@@ -21,6 +21,8 @@ interface UseProgressTrackingArgs {
   onLoadMoreEpisodes?: () => Promise<void>;
   streamUrl?: string | null;
   resetRecoveryState: () => void;
+  /** The viewer said where to start (a Continue Watching card, a cast). */
+  positionChosen: boolean;
 }
 
 export function useProgressTracking({
@@ -38,10 +40,11 @@ export function useProgressTracking({
   onLoadMoreEpisodes,
   streamUrl,
   resetRecoveryState,
+  positionChosen,
 }: UseProgressTrackingArgs) {
   const hasCompletedPlayback = useRef(false);
-  // Which finish the flag above is about: a late answer must not touch the next playback's.
-  const finishedFor = useRef<object | null>(null);
+  // What is playing, for its progress: the file's id (a movie's own).
+  const fileId = String(itemId || mediaId || '');
   const [showNextEpisodeButton, setShowNextEpisodeButton] = useState(false);
   const [pendingNextIndex, setPendingNextIndex] = useState<number | null>(null);
 
@@ -50,13 +53,15 @@ export function useProgressTracking({
   useEffect(() => {
     resetRecoveryState();
     hasCompletedPlayback.current = false;
-    finishedFor.current = null;
   }, [streamUrl, rawStreamUrl, resetRecoveryState]);
+
+  useEffect(() => {
+    if (contentType !== 'tv' && fileId) void progressWriter.start(fileId, positionChosen);
+  }, [contentType, fileId, positionChosen]);
 
   /** The playing episode as its progress rows need it (utils/showProgress.ts); null for a movie. */
   const playingEpisode = useCallback((): PlayingEpisode | null => {
     if (contentType !== 'series' || !mediaId) return null;
-    const fileId = String(itemId || mediaId);
     const episodeId = String(item?._episodeCardId || fileId);
     const listed = episodes?.find((ep: any) => String(ep.id) === episodeId);
     return {
@@ -74,22 +79,23 @@ export function useProgressTracking({
       cmd: item?.cmd || rawStreamUrl || '',
       seriesNumber: item?.series_number,
     };
-  }, [contentType, mediaId, itemId, seasonId, categoryId, seriesItem, item, episodes, rawStreamUrl]);
+  }, [contentType, mediaId, fileId, seasonId, categoryId, seriesItem, item, episodes, rawStreamUrl]);
 
-  const completePlayback = useCallback(async () => {
+  const completePlayback = useCallback(() => {
     if (!mediaId || contentType === 'tv' || hasCompletedPlayback.current) return;
     hasCompletedPlayback.current = true;
     const dur = playerRef.current?.duration || 0;
+    const now = Date.now();
 
-    // The rule and its rows: utils/showProgress.ts; how they are written: utils/progressWriter.ts.
+    // The rule and its rows: utils/showProgress.ts; how they are stored: utils/progressWriter.ts.
     const ep = playingEpisode();
-    const stored = ep
-      ? progressWriter.finish(ep, dur, episodes ?? [], seriesItem?.category_id ? String(seriesItem.category_id) : '*')
-      : progressWriter.movie([{ mediaId, progress: dur, completed: true, meta: { mediaId, itemId, type: contentType, timestamp: Date.now() } }], true);
-    const playing = finishedFor.current = {};
-    // Not stored: the next moments of the same playback try again.
-    if (!(await stored) && finishedFor.current === playing) hasCompletedPlayback.current = false;
-  }, [contentType, mediaId, itemId, episodes, seriesItem, playerRef, playingEpisode]);
+    if (ep) {
+      const category = seriesItem?.category_id ? String(seriesItem.category_id) : '*';
+      void progressWriter.finish(fileId, (known) => finishedRows(ep, dur, now, known), { seriesId: ep.seriesId, loaded: episodes ?? [], category });
+    } else {
+      void progressWriter.finish(fileId, () => [{ mediaId, progress: dur, completed: true, meta: { mediaId, itemId, type: contentType, timestamp: now } }]);
+    }
+  }, [contentType, mediaId, itemId, fileId, episodes, seriesItem, playerRef, playingEpisode]);
 
   const handleTimeUpdate = useCallback(() => {
     // Live TV has neither a saved position to restore nor an episode end to track.
@@ -113,8 +119,7 @@ export function useProgressTracking({
   }, [contentType, mediaId, completePlayback, playerRef]);
 
   const lastSavedRef = useRef<{ mediaId: string; time: number } | null>(null);
-  // `closing`: the page goes away, nothing can wait.
-  const saveProgress = useCallback((closing = false) => {
+  const saveProgress = useCallback(() => {
     if (contentType === 'tv') return;
     const player = playerRef.current;
     if (
@@ -143,71 +148,49 @@ export function useProgressTracking({
     // with the real title will upsert over any earlier save for this mediaId.
     if (!resolvedTitle) return;
 
+    lastSavedRef.current = { mediaId, time: player.currentTime };
     const ep = playingEpisode();
     if (ep) {
-      lastSavedRef.current = { mediaId, time: player.currentTime };
       const titled = { ...ep, title: ep.title || resolvedTitle };
-      if (closing) progressWriter.saveNow(titled, player.currentTime, player.duration);
-      else {
-        progressWriter.save(titled, player.currentTime, player.duration).catch((err) => {
-          console.error('Failed to save progress to DB:', err);
-        });
-      }
+      const { currentTime, duration } = player;
+      progressWriter.save(fileId, currentTime, (known) => playingRows(titled, currentTime, duration, Date.now(), known));
       return;
     }
 
-    const targetKeyId = itemId && itemId !== mediaId ? itemId : mediaId;
-    // ContentMeta's own id ("movie_{id}"/"series_{id}") for this title, when
-    // known — preserved through openDiscoverItem (App.tsx) specifically so
-    // recommendations can look this exact title back up in ContentMeta later.
-    // mediaId/itemId are playback-file ids (the portal's own resolved file
-    // id), which for Discover-opened titles are NOT valid ContentMeta lookup
-    // keys — that mismatch was silently breaking "Because You Watched X"
-    // (basedOnTitle came back null since the lookup found nothing).
-    const catalogId = seriesItem?.catalogId || item?.catalogId || undefined;
-    const progressData = {
-      id: targetKeyId,
-      playbackFileId: itemId || mediaId,
+    // A movie: one row, under its file's id. `catalogId` is ContentMeta's own ("movie_123"), kept from
+    // where it was opened: the file's id finds nothing there ("Because You Watched").
+    const { currentTime, duration } = player;
+    const meta = {
+      id: mediaId,
+      playbackFileId: mediaId,
       mediaId,
       itemId,
       seasonId,
       categoryId,
       type: contentType,
       title: resolvedTitle,
-      currentTime: player.currentTime,
-      duration: player.duration,
-      progressPercent: Math.round((player.currentTime / player.duration) * 100),
+      currentTime,
+      duration,
+      progressPercent: Math.round((currentTime / duration) * 100),
       timestamp: Date.now(),
       name: resolvedTitle,
       episodeTitle: item?.name || item?.title || '',
-      screenshot_uri: seriesItem?.screenshot_uri || item?.screenshot_uri || '',
-      is_series: seriesItem ? 1 : 0,
+      screenshot_uri: item?.screenshot_uri || '',
+      is_series: 0,
       cmd: item?.cmd || rawStreamUrl || '',
       series_number: item?.series_number,
-      catalogId,
-    };
-    lastSavedRef.current = { mediaId, time: player.currentTime };
-    const rows: ProgressWrite[] = Array.from(new Set([targetKeyId, mediaId])).map((id) => ({
-      mediaId: id, progress: player.currentTime, completed: false, meta: progressData,
-    }));
-    if (closing) progressWriter.movieNow(rows);
-    else {
-      progressWriter.movie(rows, false).catch((err) => {
-        console.error('Failed to save progress to DB:', err);
-      });
-    }
+      catalogId: item?.catalogId,
+    };
+    progressWriter.save(fileId, currentTime, () => [{ mediaId, progress: currentTime, completed: false, meta }]);
   }, [
     contentType,
     mediaId,
     itemId,
+    fileId,
     seasonId,
     categoryId,
     seriesItem,
-    item?.name,
-    item?.title,
-    item?.screenshot_uri,
-    item?.cmd,
-    item?.series_number,
+    item,
     rawStreamUrl,
     playerRef,
     playingEpisode,
@@ -237,7 +220,7 @@ export function useProgressTracking({
       const { episode: nextEp, stepIndex } = resolveAdjacentEpisode(episodeLookup, episodes, 1);
       if (nextEp) {
         // Only the end counts as watched; skipping on earlier keeps the place in this one.
-        if (showNextEpisodeButton) void completePlayback();
+        if (showNextEpisodeButton) completePlayback();
         else saveProgress();
         toast.info(`Playing Next Episode: ${nextEp.name || nextEp.title}`);
         onEpisodeSelect(nextEp);
@@ -273,14 +256,17 @@ export function useProgressTracking({
     const interval = setInterval(() => {
       saveProgressRef.current();
     }, 30000);
-    const handleUnload = () => {
-      saveProgressRef.current(true);
+    // pagehide: the last thing a page is told, on phones and TVs too.
+    const handleClosing = () => {
+      saveProgressRef.current();
+      progressWriter.flush();
     };
-    window.addEventListener('beforeunload', handleUnload);
+    window.addEventListener('pagehide', handleClosing);
     return () => {
       clearInterval(interval);
-      window.removeEventListener('beforeunload', handleUnload);
+      window.removeEventListener('pagehide', handleClosing);
       saveProgressRef.current();
+      progressWriter.stop();
     };
   }, [contentType]);
 

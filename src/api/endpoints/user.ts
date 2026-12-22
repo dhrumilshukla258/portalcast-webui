@@ -26,9 +26,12 @@ function invalidateProgressCache() {
   progressVersion += 1;
 }
 
+/** Progress requests end by themselves: the writer (utils/progressWriter.ts) sends one at a time. */
+const PROGRESS_TIMEOUT_MS = 15_000;
+
 /** The viewer's progress rows as they are stored. */
 export const getStoredProgress = async (): Promise<ProgressRecord[]> =>
-  (await api.get<ProgressRecord[]>('/user/progress')).data || [];
+  (await api.get<ProgressRecord[]>('/user/progress', { timeoutMs: PROGRESS_TIMEOUT_MS })).data || [];
 
 /** The viewer's progress rows, older apps' rows read as today's (utils/showProgress.ts currentRows). */
 export const getUserProgress = async (): Promise<ProgressRecord[]> => {
@@ -56,14 +59,15 @@ export const saveUserProgress = async (
   mediaId: string,
   progress: number,
   completed: boolean,
-  meta?: Record<string, any>
+  meta?: Record<string, any>,
+  closing = false
 ): Promise<{ success: boolean }> => {
   const response = await api.put<{ success: boolean }>('/user/progress', {
     mediaId,
     progress,
     completed,
     meta,
-  });
+  }, { timeoutMs: PROGRESS_TIMEOUT_MS, keepalive: closing });
   invalidateProgressCache();
   return response.data;
 };
@@ -71,7 +75,7 @@ export const saveUserProgress = async (
 export const deleteUserProgress = async (
   mediaId: string
 ): Promise<{ success: boolean }> => {
-  const response = await api.delete<{ success: boolean }>(`/user/progress/${encodeURIComponent(mediaId)}`);
+  const response = await api.delete<{ success: boolean }>(`/user/progress/${encodeURIComponent(mediaId)}`, { timeoutMs: PROGRESS_TIMEOUT_MS });
   invalidateProgressCache();
   return response.data;
 };

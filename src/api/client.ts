@@ -15,26 +15,60 @@ export interface ApiResponse<T = unknown> {
 }
 
 let isRefreshing = false;
-let refreshQueue: Array<(token: string) => void> = [];
+/** Requests waiting for the refresh under way; told null when it failed. */
+let refreshQueue: Array<(token: string | null) => void> = [];
+const REFRESH_TIMEOUT_MS = 15_000;
+
+function endRefresh(token: string | null): void {
+  isRefreshing = false;
+  const waiting = refreshQueue;
+  refreshQueue = [];
+  waiting.forEach((cb) => cb(token));
+}
+
+/** `run`, ended after `ms`: its request is aborted and the promise rejects, whatever it waits for. */
+function within<T>(ms: number, outer: AbortSignal | undefined, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const controller = new AbortController();
+  return new Promise<T>((resolve, reject) => {
+    const abort = () => controller.abort();
+    const timer = setTimeout(() => {
+      abort();
+      reject(new Error('Request timed out'));
+    }, ms);
+    outer?.addEventListener('abort', abort);
+    if (outer?.aborted) abort();
+    const end = () => {
+      clearTimeout(timer);
+      outer?.removeEventListener('abort', abort);
+    };
+    run(controller.signal).then(
+      (value) => { end(); resolve(value); },
+      (error) => { end(); reject(error); },
+    );
+  });
+}
 
 async function performTokenRefresh(): Promise<string | null> {
   const refreshToken = platformAdapter.storage.get('refresh_token');
   if (!refreshToken) return null;
 
   try {
-    const response = await fetch(`${getBaseUrl()}/auth/refresh`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ refreshToken }),
+    const data = await within(REFRESH_TIMEOUT_MS, undefined, async (signal) => {
+      const response = await fetch(`${getBaseUrl()}/auth/refresh`, {
+        method: 'POST',
+        signal,
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ refreshToken }),
+      });
+
+      if (!response.ok) {
+        throw new Error('Refresh token request failed');
+      }
+
+      return response.json();
     });
-
-    if (!response.ok) {
-      throw new Error('Refresh token request failed');
-    }
-
-    const data = await response.json();
     if (data.accessToken) {
       platformAdapter.storage.set('auth_token', data.accessToken);
       if (data.refreshToken) {
@@ -51,6 +85,10 @@ async function performTokenRefresh(): Promise<string | null> {
 export interface RequestConfig {
   params?: Record<string, unknown>;
   signal?: AbortSignal;
+  /** The whole request, a token refresh included, ends after this long. */
+  timeoutMs?: number;
+  /** It outlives the page (sent as the page closes). */
+  keepalive?: boolean;
 }
 
 async function request<T = unknown>(
@@ -59,6 +97,10 @@ async function request<T = unknown>(
   body?: unknown,
   config?: RequestConfig
 ): Promise<ApiResponse<T>> {
+  if (config?.timeoutMs) {
+    const { timeoutMs, ...rest } = config;
+    return within(timeoutMs, rest.signal, (signal) => request<T>(method, path, body, { ...rest, signal }));
+  }
   const fullUrl = `${getBaseUrl()}${path}`;
   const url =
     URL_PATHS.HOST === '' || URL_PATHS.HOST === '/'
@@ -93,6 +135,7 @@ async function request<T = unknown>(
     return fetch(url.toString(), {
       method,
       signal: config?.signal,
+      keepalive: config?.keepalive,
       headers,
       body: body instanceof FormData ? body : (body ? JSON.stringify(body) : undefined),
     });
@@ -122,6 +165,7 @@ async function request<T = unknown>(
       // Queue this request until refresh is done
       return new Promise<ApiResponse<T>>((resolve, reject) => {
         refreshQueue.push((newToken) => {
+          if (!newToken) return reject(new Error('Session expired'));
           makeRequest(newToken)
             .then(async (retryRes) => {
               if (!retryRes.ok) {
@@ -137,18 +181,13 @@ async function request<T = unknown>(
 
     isRefreshing = true;
     const newAccessToken = await performTokenRefresh();
-    isRefreshing = false;
+    endRefresh(newAccessToken);
 
     if (newAccessToken) {
-      // Process queue
-      refreshQueue.forEach((cb) => cb(newAccessToken));
-      refreshQueue = [];
-
       // Retry the current request
       response = await makeRequest(newAccessToken);
     } else {
       // Refresh failed, logout
-      refreshQueue = [];
       platformAdapter.storage.remove('auth_token');
       platformAdapter.storage.remove('refresh_token');
       platformAdapter.storage.remove('auth_user');
@@ -249,6 +288,7 @@ export async function authFetch(
     if (isRefreshing) {
       return new Promise<Response>((resolve, reject) => {
         refreshQueue.push((newToken) => {
+          if (!newToken) return reject(new Error('Session expired'));
           makeRequest(newToken).then(resolve).catch(reject);
         });
       });
@@ -256,14 +296,11 @@ export async function authFetch(
 
     isRefreshing = true;
     const newAccessToken = await performTokenRefresh();
-    isRefreshing = false;
+    endRefresh(newAccessToken);
 
     if (newAccessToken) {
-      refreshQueue.forEach((cb) => cb(newAccessToken));
-      refreshQueue = [];
       response = await makeRequest(newAccessToken);
     } else {
-      refreshQueue = [];
       platformAdapter.storage.remove('auth_token');
       platformAdapter.storage.remove('refresh_token');
       platformAdapter.storage.remove('auth_user');

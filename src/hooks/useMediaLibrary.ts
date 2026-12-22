@@ -10,6 +10,7 @@ import { getMedia, getMovieCategories } from '@/api/endpoints/movies';
 import { getSeries, getSeriesCategories } from '@/api/endpoints/series';
 import { getEPG, getEPGWindow } from '@/api/endpoints/epg';
 import { clearUserProgress, getUserProgress } from '@/api/endpoints/user';
+import { progressViewer } from '@/api/progress';
 import type { ProgressRecord } from '@/api/types/user';
 import type { MediaItem, ContextType, EPG_List, ChannelGroup } from '@/types';
 import type { PaginatedResponse } from '@/api/types/channels';
@@ -185,6 +186,9 @@ export function useMediaLibrary(isDetailOpen: boolean = false) {
       console.error('Failed to load user progress:', err);
     }
   }, [user?.id]);
+
+  // What the last visit could not store, as this viewer.
+  useEffect(() => progressViewer(user?.id), [user?.id]);
 
   // Cold start: Continue Watching and the resume hero from the last visit, at once.
   useEffect(() => {

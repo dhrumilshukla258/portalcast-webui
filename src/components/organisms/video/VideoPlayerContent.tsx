@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { savedPosition } from '@/utils/showProgress';
+import { progressWriter } from '@/api/progress';
 import React, { useEffect, useMemo, useRef } from 'react';
 import {
   MediaPlayer,
@@ -32,7 +32,6 @@ import { createKeptTracker, onlineSubtitleKey } from '@/utils/subtitleKept';
 import { useTVRemoteNavigation } from '@/components/organisms/video/hooks/useTVRemoteNavigation';
 import { useTouchGestures } from '@/components/organisms/video/hooks/useTouchGestures';
 
-import { getUserProgress } from '@/api/endpoints/user';
 import { playbackPositionStorage } from '@/utils/playbackPosition';
 
 const VideoPlayerContent: React.FC = () => {
@@ -95,10 +94,7 @@ const VideoPlayerContent: React.FC = () => {
   const initialTime = initialPlaybackState?.currentTime;
   const storage = useMemo(() => {
     if (contentType === 'tv') return null;
-    return playbackPositionStorage(initialTime, async () => {
-      if (!progressId) return 0;
-      return savedPosition(await getUserProgress(), progressId);
-    });
+    return playbackPositionStorage(initialTime, async () => (progressId ? progressWriter.start(String(progressId)) : 0));
   }, [contentType, progressId, initialTime]);
   const remote = useMediaRemote(playerRef);
   const source = useProxy ? streamUrl || rawStreamUrl : rawStreamUrl || streamUrl;

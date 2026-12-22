@@ -10,7 +10,7 @@ import { continueItemsOf } from '../src/utils/continueItems.ts';
 import { findResumeEpisode } from '../src/utils/resumeEpisode.ts';
 import { createProgressWriter } from '../src/utils/progressWriter.ts';
 import {
-  continueRowOf, continueRows, currentRows, episodeStates, findNextEpisode, isEnded, pointedId, savedPosition,
+  continueRowOf, continueRows, currentRows, episodeStates, findNextEpisode, finishedRows, isEnded, playingRows, pointedId, savedPosition,
 } from '../src/utils/showProgress.ts';
 import { ratingLabel } from '../src/utils/titleFormat.ts';
 import { seasonNumberOrNull } from '../src/utils/seasonNumber.ts';
@@ -39,16 +39,43 @@ test('episodes show in the TV app order', () => {
   }
 });
 
+/** Time that passes only when a test lets it. */
+class Time {
+  now = Date.parse('2026-01-01T00:00:00Z');
+  timers = [];
+
+  wait(ms) {
+    return new Promise((done) => this.timers.push({ at: this.now + ms, done }));
+  }
+
+  /** Everything that happens in the next `ms`. */
+  async run(ms) {
+    const end = this.now + ms;
+    for (;;) {
+      await new Promise((resolve) => setImmediate(resolve));
+      const next = this.timers.filter((t) => t.at <= end).sort((a, b) => a.at - b.at)[0];
+      if (!next) break;
+      this.timers.splice(this.timers.indexOf(next), 1);
+      this.now = Math.max(this.now, next.at);
+      next.done();
+    }
+    this.now = Math.max(this.now, end);
+  }
+}
+
 /** One viewer's stored rows and the app's steps on them, for finished-episode.json. */
 class Viewer {
-  constructor(file, show) {
+  constructor(file, show, oldServer = false) {
+    this.oldServer = oldServer;
     this.file = file;
     this.show = show;
     this.stored = new Map();
-    this.clock = Date.parse('2026-01-01T00:00:00Z');
+    this.time = new Time();
     this.fail = {};
+    this.hang = {};
     this.slow = false;
     this.devices = new Map();
+    this.kept = new Map();
     this.episodes = show.seasons.flatMap((season) => season.episodes.map((e) => ({ ...e, seasonId: season.id })));
   }
 
@@ -67,10 +94,17 @@ class Viewer {
     }));
   }
 
-  /** PUT /api/user/progress. */
+  /** PUT /api/user/progress, marks kept as the server keeps them (viewer_writes.rs keep_marks). */
   put(row) {
-    this.clock += 60_000;
-    this.stored.set(row.mediaId, { ...JSON.parse(JSON.stringify(row)), updatedAt: new Date(this.clock).toISOString() });
+    this.time.now += 1000;
+    const after = JSON.parse(JSON.stringify(row));
+    const before = this.stored.get(row.mediaId);
+    if (before && !this.oldServer) {
+      if (!after.completed && (before.completed || before.meta.watched === true)) after.meta.watched = true;
+      const also = before.meta.alsoWatched ?? [];
+      if (also.length > 0) after.meta.alsoWatched = [...new Set([...also, ...(after.meta.alsoWatched ?? [])])];
+    }
+    this.stored.set(row.mediaId, { ...after, updatedAt: new Date(this.time.now).toISOString() });
   }
 
   rows() {
@@ -81,44 +115,66 @@ class Viewer {
     return this.show.seasons.find((s) => s.id === seasonId).episodes.map((e) => ({ id: e.id, name: e.name, series_number: 1 }));
   }
 
-  /** One app's writer, on this viewer's server. */
+  /** What the step says of the network: a request that fails, or never answers. */
+  async request(kind) {
+    if (this.hang[kind] > 0) {
+      this.hang[kind] -= 1;
+      await this.time.wait(15_000);
+      throw new Error('timed out');
+    }
+    if (this.fail[kind] === true) throw new Error('no answer');
+    if (this.fail[kind] > 0) {
+      this.fail[kind] -= 1;
+      throw new Error('no answer');
+    }
+  }
+
+  /** One app's writer, on this viewer's server. An app that quit does nothing any more. */
   writer(device = 'a') {
     if (!this.devices.has(device)) {
-      const lists = async (list) => {
-        if (this.fail.lookup) throw new Error('no list');
-        return list();
+      const app = { quit: false };
+      const alive = (job) => async (...args) => {
+        const gone = () => new Promise(() => {});
+        if (app.quit) return gone();
+        const result = await job(...args);
+        return app.quit ? gone() : result;
       };
-      this.devices.set(device, createProgressWriter({
-        read: async () => {
-          if (this.fail.get > 0) {
-            this.fail.get -= 1;
-            throw new Error('no rows');
-          }
+      app.writer = createProgressWriter({
+        read: alive(async () => {
+          await this.request('get');
           return this.rows();
-        },
-        stored: async () => Array.from(this.stored.values()),
-        write: async (row) => {
-          if (this.fail.put > 0) {
-            this.fail.put -= 1;
-            throw new Error('not stored');
-          }
+        }),
+        stored: alive(async () => {
+          await this.request('get');
+          return Array.from(this.stored.values());
+        }),
+        write: alive(async (row) => {
+          await this.request('put');
           if (this.slow) {
             this.slow = false;
-            await new Promise((resolve) => setTimeout(resolve, 5));
+            await this.time.wait(5);
           }
           this.put(row);
-        },
-        remove: async (id) => this.stored.delete(id),
-        seasons: () => lists(() => this.show.seasons.map((x) => ({ id: x.id, name: '', season_number: x.number }))),
-        page: (_series, season, page) => lists(() => {
+        }),
+        remove: alive(async (id) => this.stored.delete(id)),
+        refused: () => false,
+        seasons: alive(async () => {
+          await this.request('lookup');
+          return this.show.seasons.map((x) => ({ id: x.id, name: '', season_number: x.number }));
+        }),
+        page: alive(async (_series, season, page) => {
+          await this.request('lookup');
           const all = this.listed(season);
           return { episodes: all.slice((page - 1) * 2, page * 2), total: all.length };
         }),
-        wait: async () => {},
-        now: () => this.clock,
-      }));
+        kept: () => this.kept.get(device) ?? [],
+        keep: (rows) => { if (!app.quit) this.kept.set(device, JSON.parse(JSON.stringify(rows))); },
+        wait: alive((ms) => this.time.wait(ms)),
+        now: () => this.time.now,
+      });
+      this.devices.set(device, app);
     }
-    return this.devices.get(device);
+    return this.devices.get(device).writer;
   }
 
   playing(e) {
@@ -126,23 +182,45 @@ class Viewer {
   }
 
   async step(s) {
-    if (s.fail) this.fail = { ...s.fail };
-    await this.run(s);
-    if (s.fail) this.fail = {};
+    this.fail = { ...s.fail };
+    this.hang = { ...s.hang };
+    void this.run(s);
+    await this.time.run(s.quits ? 10_000 : 60_000);
+    if (s.quits) {
+      const app = this.devices.get(s.device ?? 'a');
+      app.writer.flush();
+      await this.time.run(0);
+      app.quit = true;
+      this.devices.delete(s.device ?? 'a');
+    }
+    this.fail = {};
+    this.hang = {};
   }
 
+  /** Resolves once the app was told, not once it is stored. */
   async run(s) {
     const duration = this.file.durationSec;
     const e = s.episode && this.episode(s.episode);
+    const writer = this.writer(s.device);
+    const at = (duration * s.percent) / 100;
+    const save = () => writer.save(e.file, at, (known) => playingRows(this.playing(e), at, duration, this.time.now, known));
     if (s.do === 'watch') {
-      await this.writer(s.device).save(this.playing(e), (duration * s.percent) / 100, duration);
+      writer.stop();
+      await writer.start(e.file, s.chosen);
+      save();
+    } else if (s.do === 'on') {
+      save();
     } else if (s.do === 'finish') {
-      await this.writer(s.device).finish(this.playing(e), duration, this.listed(e.seasonId).slice(0, 2));
+      void writer.finish(e.file, (known) => finishedRows(this.playing(e), duration, this.time.now, known), {
+        seriesId: this.show.id, loaded: this.listed(e.seasonId).slice(0, 2), category: '*',
+      });
     } else if (s.do === 'together') {
       this.slow = true;
-      await Promise.all(s.steps.map((x) => this.run(x)));
+      for (const x of s.steps) await this.run(x);
     } else if (s.do === 'lookUp') {
-      await this.writer().lookUpNext(this.show.id);
+      void writer.lookUpNext(this.show.id);
+    } else if (s.do === 'restart') {
+      void writer.resume();
     } else if (s.do === 'old') {
       this.fill(this.file.oldRows[s.rows], { ep: e, next: s.next && this.episode(s.next) }).forEach((r) => this.put(r));
     } else if (s.do === 'write') {
@@ -157,7 +235,7 @@ class Viewer {
       this.put({ mediaId: `watched:${id}`, progress: 0, completed: true, meta: { catalogId: id, type: 'series', title: this.show.title, markedWatched: true } });
     } else if (s.do === 'remove') {
       const card = continueItemsOf(this.rows())[0];
-      await this.writer().removeCard(card.cw_row_id);
+      void writer.removeCard(card.cw_row_id);
     } else {
       assert.fail(`unknown step ${s.do}`);
     }
@@ -169,7 +247,7 @@ test('a finished episode keeps its mark and the show goes on with the next one, 
   for (const c of file.cases) {
     for (const show of file.shows.filter((x) => (c.shows ? c.shows.includes(x.id) : !x.only))) {
       const name = `${c.name} (${show.title})`;
-      const viewer = new Viewer(file, show);
+      const viewer = new Viewer(file, show, c.oldServer);
       for (const s of c.steps) await viewer.step(s);
       const rows = viewer.rows();
 

@@ -1,3 +1,4 @@
+import { progressWriter } from '@/api/progress';
 import { clearSnapshots } from '@/utils/startSnapshot';
 import React, {
   createContext,
@@ -203,6 +204,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     authStorage.remove('auth_user');
     clearResponseCache();
     // The saved Home and progress of this user go too (utils/startSnapshot.ts).
+    progressWriter.forget();
     clearSnapshots();
 
     window.location.hash = '/home';
