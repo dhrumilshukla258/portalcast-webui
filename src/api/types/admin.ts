@@ -162,6 +162,8 @@ export interface ServerSetting {
 export interface SettingsResponse {
   settings: ServerSetting[];
   fixed: { key: string; label: string; value: string; help: string }[];
+  /** After a save: what the admin has to do now (a new address emptied its password or key). */
+  notice?: string;
 }
 
 export interface BackgroundJob {

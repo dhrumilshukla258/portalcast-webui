@@ -75,7 +75,7 @@ Each of these pages keeps network calls, form state and handlers in a hook in `s
 
 - `Admin.tsx` — section shell; `AdminOverview.tsx` — front page; endpoints in `src/api/endpoints/admin.ts`
 - `AdminStats.tsx`, `BrokenStreams.tsx`, `ConfigTab.tsx`, `ProfileManager.tsx`, `UserManager.tsx`, `ContentManager.tsx`, `LibrariesTab.tsx`
-- `SettingsTab.tsx` — server settings and background jobs (`getSettings`, `saveSetting`, `resetSetting`, `sendTestEmail`, `getJobs`, `runJob`)
+- `SettingsTab.tsx` — server settings and background jobs (`getSettings`, `saveSetting`, `resetSetting`, `sendTestEmail`, `getJobs`, `runJob`); a row shows the answer's `notice` after a save (a new address emptied its password or key)
 - `SecurityTab.tsx`, `LogsTab.tsx`, `ApiReference.tsx`
 - `src/hooks/useVisiblePoll.ts` — poll that pauses while the tab is hidden
 - `src/context/useSocket.ts` — `activeUserCount`/`activeDevices`

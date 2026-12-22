@@ -29,8 +29,14 @@ const initialDraft = (s: ServerSetting): string => {
 const SettingRow: React.FC<{ s: ServerSetting; onSaved: (r: SettingsResponse) => void }> = ({ s, onSaved }) => {
   const [draft, setDraft] = useState(initialDraft(s));
   const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => setDraft(initialDraft(s)), [s]);
+
+  const done = (r: SettingsResponse) => {
+    setNotice(r.notice ?? null);
+    onSaved(r);
+  };
 
   const dirty = s.secret ? draft.length > 0 : draft !== initialDraft(s);
   const lockedByEnv = s.envWins && s.source === 'environment';
@@ -38,7 +44,7 @@ const SettingRow: React.FC<{ s: ServerSetting; onSaved: (r: SettingsResponse) =>
   const save = async (value: unknown) => {
     setBusy(true);
     try {
-      onSaved(await saveSetting(s.key, value));
+      done(await saveSetting(s.key, value));
       toast.success(`${s.label} saved`);
     } catch (err) {
       toast.error(errorText(err, `Could not save ${s.label}`));
@@ -50,7 +56,7 @@ const SettingRow: React.FC<{ s: ServerSetting; onSaved: (r: SettingsResponse) =>
   const reset = async () => {
     setBusy(true);
     try {
-      onSaved(await resetSetting(s.key));
+      done(await resetSetting(s.key));
       toast.success(`${s.label} reset`);
     } catch (err) {
       toast.error(errorText(err, `Could not reset ${s.label}`));
@@ -124,6 +130,7 @@ const SettingRow: React.FC<{ s: ServerSetting; onSaved: (r: SettingsResponse) =>
             <Lock size={12} /> Set in the environment, which always wins for this setting.
           </p>
         )}
+        {notice && <p role="status" className="mt-1 text-xs font-semibold text-amber-300">{notice}</p>}
       </div>
       <div className="flex items-center gap-2">
         <div className="min-w-0 flex-1">{input}</div>
