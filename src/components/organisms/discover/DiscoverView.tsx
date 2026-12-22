@@ -16,16 +16,13 @@ import { useDiscover } from '@/hooks/useDiscover';
 import { useAnswersUpdated } from '@/hooks/useAnswersUpdated';
 import type { MediaItem } from '@/types';
 import { isTvApp } from '@/utils/helpers';
+import { DISCOVER } from '@/copy';
 import TvHero from '@/tv/TvHero';
 import { TvFocusedItemContext } from '@/tv/TvHeroContext';
 
 const TV = isTvApp();
 
 const TOP_GENRE_COUNT = 10;
-// Recommendations aren't paginated server-side (no "page" param on that
-// endpoint) — this row is capped client-side since it's the only one that
-// can't grow via scroll/arrow like the others below.
-const RECOMMENDED_ROW_LIMIT = 14;
 
 interface DiscoverViewProps {
   onClick: (item: MediaItem) => void;
@@ -341,7 +338,7 @@ const DiscoverView: React.FC<DiscoverViewProps> = ({
       return true;
     });
     const home = homeRows.map((r) => ({ ...r, data: uniq(r.data) }));
-    const rec = homeRows.length ? [] : uniq(recommendations.slice(0, RECOMMENDED_ROW_LIMIT));
+    const rec = homeRows.length ? [] : uniq(recommendations);
     const news = uniq(whatsNew.items);
     const genres = new Map(Object.entries(genreRows).map(([g, row]) => [g, uniq(row.items)] as const));
     return { home, rec, news, genres };
@@ -469,7 +466,7 @@ const DiscoverView: React.FC<DiscoverViewProps> = ({
         />
       )}
       <MediaCardRow
-        title="What's New"
+        title={DISCOVER.whatsNew}
         onClick={onClick}
         items={uniqueRows.news}
         loading={loadingWhatsNew}
@@ -477,7 +474,7 @@ const DiscoverView: React.FC<DiscoverViewProps> = ({
         hasMore={whatsNew.hasMore}
         loadingMore={whatsNew.loadingMore}
         onLoadMore={() => loadMoreWhatsNew(activeType)}
-        onSeeAll={() => setExpanded({ key: 'news', title: "What's New" })}
+        onSeeAll={() => setExpanded({ key: 'news', title: DISCOVER.whatsNew })}
       />
       {/* No prepared rows (an older server): People after What's New. */}
       {homeRows.length < 2 && peopleRow}

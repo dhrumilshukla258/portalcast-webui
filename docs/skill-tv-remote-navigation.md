@@ -1,62 +1,68 @@
-# TV Remote / D-pad Browsing Navigation — Skill Reference
+# TV Remote / D-pad Browsing Navigation
 
-Covers `useTVFocus.ts` — the arrow-key/D-pad focus-navigation system for **browsing screens** (main content grid, category sidebar, search box, header). This is the third of three separate remote-nav implementations in this codebase; it does not govern playback. See `skill-video-playback.md` for the other two: `useTVRemoteNavigation.ts` (in-player controls, owns `navRef`) and `useChannelListNav.ts` (the channel-switch overlay shown from within the player). If a remote-nav bug report doesn't mention the player, it's this file.
+Covers focus navigation on browsing screens (content grid, category strip, search box, header). There are four separate remote-navigation systems; pick by where the key is pressed:
 
----
+| System | File | Applies to |
+|---|---|---|
+| TV apps (Samsung, LG) browsing | `src/tv/remote.ts` via `src/tv/useTvRemote.ts` | every browsing screen when `isTvApp()` is true |
+| Browser keyboard browsing | `src/hooks/useTVFocus.ts` | desktop and phone browsers |
+| In-player controls | `src/components/organisms/video/hooks/useTVRemoteNavigation.ts` | while a stream is open |
+| Channel-switch overlay | `src/hooks/useChannelListNav.ts` | the overlay inside the player |
 
-## No real "zones" concept — a single flat index over global DOM order, with grid-aware overrides
+Both browsing systems stand down while a stream is open (`streamUrl` set). Both mark elements with `data-focusable="true"`.
 
-There's no region/zone data structure. `getFocusableElements()` does one `querySelectorAll('[data-focusable="true"]')` (scoped to whichever modal is open, else the whole document) and treats the result as one flat array; `focusedIndex` is just a position in that array. Left/right (`37`/`39`) simply move `±1` through it — this only works because DOM order already puts the category sidebar/header before the grid.
+## TV apps: `tv/remote.ts`
 
-Up/down (`38`/`40`) can't get away with `±1` because a content grid wraps visually into rows the flat array doesn't represent — so they compute `grid-template-columns`'s column count live via `getComputedStyle` and jump `±cols`. When that jump would land outside the current grid/list (`.grid, .channel-list`), it's treated as "leaving the grid": going up looks for `[data-focus-group="categories"]` and prefers its `[data-selected="true"]` element (so returning to the sidebar re-lands on the actually-active category, not always the first one); going down looks for whatever comes immediately after the current grid's last focusable element, or calls `handlePageChange(1)` if there's nothing left to land on (see pagination section). Non-grid regions (anything wrapped in `[data-focus-group="..."]`, e.g. the category strip) use first/last-element-in-group boundary checks instead of a column jump.
+`useTVFocus` starts `TvRemote` through `useTvRemote(isTvApp(), ...)`. It adds the `tv` class to `<html>`, listens for `keydown`/`keyup`, and follows the Android TV app's behaviour (see `docs/design-system.md`, Navigation).
 
-**If you add a new browsing region**, it needs `data-focusable="true"` on every interactive element and, if it should behave as a coherent block for boundary detection, either the `.grid`/`.channel-list` class or `[data-focus-group="..."]`. Skipping this doesn't error — it just makes the region invisible to up/down boundary logic, so arrowing into it lands correctly (flat-array order) but arrowing out of it falls through to the generic "just move by 1" fallback instead of the intended jump target.
+- Arrows go to the nearest focusable element in that direction on screen (distance along the direction plus misalignment across it). A held arrow moves at most once per 70 ms.
+- Optional markup:
+  - `data-tv-group`: a row, the tabs or the chips. Entering it from outside lands on the element last focused in it, else its `data-active="true"` element, else the nearest (the chips row starts at its first chip).
+  - `data-tv-tab`: opened after 350 ms of focus unless `data-active`.
+  - `data-tv-layer`: a full-screen layer. Focus stays inside it.
+  - `data-tv-scroll="rows"` on a scroll box: the focused row is brought to its top.
+  - `data-default-focus="true"`: where a screen or layer starts.
+- Layers are `[role="dialog"]`, `[data-tv-layer]`, `.detail-modal-container` and `.categories-modal-container`. Focus belongs to the last open layer. When a layer opens, focus lands in it; when it closes, focus returns to the element focused before it opened.
+- A screen or layer starts on its `data-default-focus` element, else the first element in a row or `.grid` outside the header, tabs and chips.
+- Up from the content stops at the chips row before the tabs.
+- OK activates on key release. Holding OK for 550 ms dispatches `contextmenu` (the title menu). A text box is focused for real only on OK; Up/Down leave it, Back/OK close the keyboard.
+- Back (keyCodes 8, 27, 461, 10009): with a layer open it sends Escape to the layer and, if the layer is still open 80 ms later, calls the app's Back. On a screen with nothing open it goes to the active tab first, then the app's Back.
+- Moving Down or Right into the last row of a `.grid` calls `onNearEnd`, which loads the next page (not for live TV).
+- `mouseover` focuses the element under LG's pointer without scrolling.
 
----
+## Browser: `useTVFocus.ts`
 
-## `data-default-focus` beats DOM order on initial landing
+Its keydown handler, modal save/restore and focus-application effects all return early on TV apps.
 
-`getFirstContentIndex()` prefers an element with `data-default-focus="true"` (e.g. a detail page's Play button) over literal first-in-document-order. Without this, whatever happens to be first in the markup — often a Back button placed above content purely for CSS layout reasons — would get permanently lit with the TV-focus glow on page load, landing the user on Back instead of the actually-useful action. Falls back to "first focusable element not inside `<header>`" if nothing declares a default, so header controls (search, sort) never silently steal the landing focus either.
+**Flat index.** `getFocusableElements()` queries `[data-focusable="true"]` scoped to the open modal (`[role="dialog"]`, then `.detail-modal-container`, then `.categories-modal-container`), else the whole document. `focusedIndex` is a position in that array. Left/right move by 1; DOM order puts the category strip and header before the grid.
 
----
+**Up/down.** A grid wraps into rows the flat array does not show, so up/down read the column count from `grid-template-columns` and jump by that many. If the jump leaves the current `.grid`/`.channel-list`, going up lands on the `[data-selected="true"]` element inside `[data-focus-group="categories"]`; going down lands on the element after the grid's last focusable, or calls `handlePageChange(1)` if none is left. Other `[data-focus-group]` regions use first/last-element checks.
 
-## Modal-open focus save/restore is not "let the browser handle it"
+A new region needs `data-focusable="true"` on every interactive element and, to count as a block, the `.grid`/`.channel-list` class or a `[data-focus-group]` wrapper. Without it, arrowing in works but arrowing out falls back to a plain move by 1.
 
-`getFocusableElements()` re-scopes to whichever modal container is present (`.detail-modal-container`, `[role="dialog"]`, `.categories-modal-container`) rather than the whole document — so `focusedIndex` (a plain integer into that scoped array) means something completely different depending on whether a modal is open. The browser's native focus trapping doesn't help here because there's no real DOM focus trap: nothing prevents `document.activeElement` from pointing at an element behind the modal, and `focusedIndex` is app state, not `document.activeElement`.
+**Initial landing.** `getFirstContentIndex()` prefers `data-default-focus="true"`, else the first focusable outside `<header>`. This keeps the glow off a layout-only Back button.
 
-The effect at the top of the file (`isDetailOpen || isConfirmingDelete || isCategoriesOpen`) explicitly saves `focusedIndex` into `savedGridIndex` before jumping focus into the modal's default element, and restores it when all three flags go false. Without this, closing a modal would leave `focusedIndex` pointing at whatever index it happened to end at *inside* the modal's scoped array — which, reinterpreted against the full-page array once the modal unmounts, is essentially a random element, not the item the user was actually on in the grid.
+**Modal save/restore.** When `isDetailOpen`, `isConfirmingDelete` or `isCategoriesOpen` turns on, the hook saves the index and the focused element, then after 50 ms (the modal's children are not in the DOM in the same tick) focuses the modal's default element. When all three are off it restores by element identity, falling back to the saved index. `focusedIndex` is app state, not `document.activeElement`, and indexes a different array while a modal is open, so it must be restored explicitly.
 
-The 50ms `setTimeout` before scanning for the modal's default-focus element exists because the modal's own children (and their `data-focusable`/`data-default-focus` attributes) aren't in the DOM yet in the same tick the flag flips — this hook reacts to state, not to the modal's own mount.
+**Pagination.** `checkAndFetchNextPage` runs after right and down moves. It calls `handlePageChange(1)` once the new index is within one row of the loaded items' end, and never for `contentType === 'tv'`. Arrow traversal is the only way a D-pad user reaches the end, so this is separate from the scroll listeners in `useInfiniteScroll.ts`. `handlePageChange` (`useMediaLibrary.ts`) guards against overlapping calls with `isFetchingMore`.
 
----
+**Search box.** Enter on the search input starts typing; Down leaves it for the first content element; Enter or Escape stop typing.
 
-## Tizen key registration — without it, the remote's dedicated buttons never reach `keydown` at all
+**Ring.** The `.focused` class is shown only after a key press (not after a pointer press) in browsers.
 
-On real Tizen hardware (not the browser dev environment, where every key already generates a normal DOM event), media/channel/color-button keys are **suppressed by the platform** unless explicitly claimed via `tizen.tvinputdevice.registerKey()`. The effect registers `MediaPlay/Pause/PlayPause/Stop/FastForward/Rewind`, `ChannelUp/Down`, and the four color keys (`ColorF0Red`..`ColorF3Blue`) on mount and unregisters them on unmount. If a key isn't in `keysToRegister`, pressing it on an actual Tizen TV produces **no keydown event whatsoever** — not a "handled and ignored" event, nothing observable in JS at all. This is why testing remote-nav purely in a desktop browser can pass while the same build is silently dead on hardware for any key not in this list; if you need to handle a new dedicated remote button, it has to be added here first, and this is invisible in any non-Tizen testing.
+**Uncached queries.** The focusable list, column count and modal checks re-run on every keypress. Grid contents change from several sources (pagination, category switch, modal open/close), and a cache that misses one produces navigation into stale elements.
 
-Numeric keyCodes used directly in the switch (`403`/`404`/`405`/`406` = the four color keys' legacy Tizen keyCode mapping, distinct from `registerKey`'s string names) are also Tizen-specific and won't fire in a regular browser — don't expect to exercise the color-key shortcuts (clear-watched, movie/series/tv switch, sort cycle) outside a real device or the Tizen emulator.
+## Tizen key registration
 
----
+`useTVFocus` registers `MediaPlay`, `MediaPause`, `MediaPlayPause`, `MediaStop`, `MediaFastForward`, `MediaRewind`, `ChannelUp`, `ChannelDown` and the four color keys (`ColorF0Red` to `ColorF3Blue`) with `tizen.tvinputdevice.registerKey()` on mount and unregisters them on unmount. Unregistered keys produce no `keydown` at all on Tizen hardware, so a new dedicated remote button must be added to `keysToRegister` first. This cannot be seen in a desktop browser.
 
-## `checkAndFetchNextPage` — pagination is a side effect of arrowing near the grid's end, not scroll position
-
-Called from both the right-arrow and down-arrow branches after a successful index move (not on left/up — you only need more data moving forward). It re-derives the grid's live column count the same way the up/down handlers do and fires `handlePageChange(1)` once `newIndex >= totalItems - cols` — i.e. once the D-pad is about to run out of loaded rows, roughly one row early rather than exactly at the last item, so the fetch has a head start before the user actually hits the wall. Explicitly opts out for `contentType === 'tv'` (channel lists aren't paginated the same way).
-
-This is a separate trigger path from `useInfiniteScroll.ts`'s scroll-position/fill-viewport listeners (see `skill-video-playback.md`'s Key Files) — on a TV where the user never scrolls with a pointer, arrow-key traversal is the *only* thing that can reach the bottom of the loaded set, so this hook has to own its own pagination trigger rather than relying on a scroll event that will never fire. `handlePageChange` itself (`useMediaLibrary.ts`) guards against duplicate/overlapping calls via `isFetchingMore.current` and a loaded-vs-total-count check, so calling it repeatedly from rapid key-repeat is safe — the guard lives on the callee side, not here.
-
----
-
-## DOM queries run fresh on every keypress, uncached, deliberately
-
-`getFocusableElements()`, the grid `getComputedStyle` column-count lookup, and the modal-open `querySelector` checks all re-run inside the `keydown` handler itself on every single arrow press — no memoized DOM snapshot. This is the same trade-off `Login.tsx`'s spatial-nav effect makes (see `skill-auth.md`): gated by actual user key-repeat rate (tens of elements, one event at a time), not a render loop, so the cost is negligible in practice. The alternative — caching the focusable list and invalidating on some mutation signal — was traded away because grid contents change from several independent sources (pagination appending items, category switch replacing them, modal open/close changing what's even in scope), and a caching layer that misses one of those invalidation paths produces a much worse bug (navigating into stale/removed elements) than the query cost it would save.
-
----
+The browser handler maps keyCodes 403 to 406 (clear watched, movie, sort, tv), but that handler does not run on TV apps.
 
 ## Key Files
 
-- `src/hooks/useTVFocus.ts` — the whole system: `getFocusableElements`, `getFirstContentIndex`, the modal save/restore effect, Tizen key registration effect, `checkAndFetchNextPage`, the keydown handler, and the focus-application effect (adds `.focused` class + calls `.focus()`/`.scrollIntoView`).
-- `src/App.tsx` — wires `useTVFocus` in; owns `focusedIndex`/`setFocusedIndex` itself (passed down, not owned by the hook) alongside `handleBack`, `handlePageChange`, `cycleSort`, `handleContentTypeChange`, `handleClearWatched`, and the `isDetailOpen`/`isConfirmingDelete`/`isCategoriesOpen` flags that drive modal save/restore.
-- `src/components/organisms/browse/MainContentGrid.tsx` — marks up `data-focusable="true"`/`data-default-focus="true"` on grid cards and the `.grid` container the column-count logic reads.
-- `src/components/organisms/discover/CategorySelector.tsx` — the sidebar/strip, marked `data-focus-group="categories"` with `data-selected="true"` on the active category button, which the up-arrow-leaving-grid logic specifically looks for. (`src/components/organisms/admin/DraggableCategoryList.tsx` only marks `data-selected` — it's not part of this focus group.)
-- `src/hooks/useMediaLibrary.ts` — `handlePageChange` (the actual fetch triggered by `checkAndFetchNextPage`), `useInfiniteScroll.ts` (the pointer/scroll-driven pagination trigger this hook parallels for D-pad-only devices).
-- Contrast: `src/components/organisms/video/hooks/useTVRemoteNavigation.ts` (in-player controls, see `skill-video-playback.md`) and `src/hooks/useChannelListNav.ts` (channel-switch overlay, same doc) — both separate remote-nav state machines that only apply once a stream is open; this file's own keydown handler explicitly bails (`if (streamUrl) return`) so the two systems never fight over the same keypress.
+- `src/tv/remote.ts`, `src/tv/useTvRemote.ts`: the TV apps' remote.
+- `src/hooks/useTVFocus.ts`: browser handler, modal save/restore, Tizen registration, `checkAndFetchNextPage`, focus application.
+- `src/App.tsx`: calls `useTVFocus`; owns `focusedIndex`/`setFocusedIndex` and the modal flags.
+- `src/components/organisms/browse/MainContentGrid.tsx`: `data-focusable` on cards and the `.grid` container.
+- `src/components/organisms/discover/CategorySelector.tsx`: `data-focus-group="categories"` with `data-selected="true"` on the active button. (`DraggableCategoryList.tsx` only sets `data-selected`.)
+- `src/hooks/useMediaLibrary.ts`, `src/hooks/useInfiniteScroll.ts`: `handlePageChange` and the scroll-driven pagination.

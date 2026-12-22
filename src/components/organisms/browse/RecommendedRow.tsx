@@ -1,6 +1,7 @@
 import React from 'react';
 import MediaCardRow from '@/components/organisms/browse/MediaCardRow';
 import type { MediaItem } from '@/types';
+import { DISCOVER } from '@/copy';
 
 interface RecommendedRowProps {
   onClick: (item: MediaItem) => void;
@@ -17,7 +18,7 @@ interface RecommendedRowProps {
 
 const RecommendedRow: React.FC<RecommendedRowProps> = ({ onClick, items, loading, basedOnTitle, loadingItemId }) => (
   <MediaCardRow
-    title={basedOnTitle ? `Because You Watched ${basedOnTitle}` : 'Because You Watched'}
+    title={basedOnTitle ? DISCOVER.becauseYouWatched(basedOnTitle) : DISCOVER.recommended}
     onClick={onClick}
     items={items}
     loading={loading}

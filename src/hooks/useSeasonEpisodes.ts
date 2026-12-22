@@ -7,9 +7,10 @@ import { inEpisodeOrder } from '@/utils/episodeInfo';
 import type { MediaItem } from '@/types';
 import type { ProgressRecord } from '@/api/types/user';
 
-// A season up to this long loads whole when picked, so it reads 1, 2, 3 (providers list newest
-// first, some oldest first); a longer one (a daily show) pages newest first, as listed.
-const WHOLE_SEASON = 150;
+// A season of up to this many pages loads whole when picked, so it reads 1, 2, 3 (providers list
+// newest first, some oldest first); a longer one (a daily show) loads a page at a time. The same
+// limit as the TV app (SeriesDetailViewModel.MAX_EPISODE_PAGES). Always in episode order.
+const MAX_EPISODE_PAGES = 15;
 // How many of its further pages load at once.
 const PAGE_BATCH = 2;
 
@@ -52,8 +53,8 @@ export function useSeasonEpisodes(seriesItem: MediaItem, seasons: MediaItem[], p
 
   const category = seriesItem.category_id ? String(seriesItem.category_id) : '*';
 
-  // A season up to WHOLE_SEASON episodes loads whole (PAGE_BATCH pages at a time) and is put in episode
-  // order; a longer one shows its first page and loads more on demand (loadMore).
+  // A season of up to MAX_EPISODE_PAGES pages loads whole (PAGE_BATCH pages at a time); a longer one
+  // shows its first page and loads more on demand (loadMore). Episodes are always in episode order.
   useEffect(() => {
     if (!selectedSeasonId) return;
     let cancelled = false;
@@ -67,8 +68,8 @@ export function useSeasonEpisodes(seriesItem: MediaItem, seasons: MediaItem[], p
         let pageData = res.data || [];
         const total = totalOf(res);
         let pages = 1;
-        if (total !== null && pageData.length > 0 && pageData.length < total && total <= WHOLE_SEASON) {
-          const wanted = Math.ceil(total / pageData.length);
+        const wanted = total !== null && pageData.length > 0 ? Math.ceil(total / pageData.length) : 0;
+        if (total !== null && pageData.length > 0 && pageData.length < total && wanted <= MAX_EPISODE_PAGES) {
           // PAGE_BATCH pages at a time: each page can reach the IPTV provider, which is never sent
           // a burst. A page that fails or comes back empty stops it, so the pages loaded stay
           // contiguous and loadMore carries on from the right one.
@@ -94,7 +95,7 @@ export function useSeasonEpisodes(seriesItem: MediaItem, seasons: MediaItem[], p
         const whole = total !== null && pageData.length >= total;
         // Fetched here, not through the app's navigation, so context.seasonId is never set:
         // startPlayback reads the season from the episode itself.
-        const withSeason = (whole ? inEpisodeOrder(pageData) : pageData).map((ep) => ({ ...ep, season_id: selectedSeasonId }));
+        const withSeason = inEpisodeOrder(pageData).map((ep) => ({ ...ep, season_id: selectedSeasonId }));
         setEpisodes(withSeason);
         setEpisodePage(pages);
         setHasMoreEpisodes(pageData.length > 0 && !whole);
@@ -126,7 +127,7 @@ export function useSeasonEpisodes(seriesItem: MediaItem, seasons: MediaItem[], p
       const res = await getSeries({ movieId: seriesItem.id, seasonId: selectedSeasonId, page: nextPage, pageAtaTime: 1, category });
       const pageData = res.data || [];
       const withSeason = pageData.map((ep) => ({ ...ep, season_id: selectedSeasonId }));
-      setEpisodes((prev) => [...prev, ...withSeason]);
+      setEpisodes((prev) => inEpisodeOrder([...prev, ...withSeason]));
       setEpisodePage(nextPage);
       const total = totalOf(res);
       const newTotalLoaded = episodes.length + withSeason.length;
@@ -153,7 +154,7 @@ export function useSeasonEpisodes(seriesItem: MediaItem, seasons: MediaItem[], p
   );
   useEffect(() => {
     const wantsMore = continueRecord && !resumeEpisode && hasMoreEpisodes && !loadingEpisodes && !loadingMoreEpisodes &&
-      seasonMatches(selectedSeasonId, continueRecord.meta?.seasonId) && episodePage < 15;
+      seasonMatches(selectedSeasonId, continueRecord.meta?.seasonId) && episodePage < MAX_EPISODE_PAGES;
     if (wantsMore) void loadMore.current();
   }, [continueRecord, resumeEpisode, hasMoreEpisodes, loadingEpisodes, loadingMoreEpisodes, selectedSeasonId, episodePage]);
 

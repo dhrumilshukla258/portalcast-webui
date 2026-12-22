@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { toast } from 'react-toastify';
 import { api } from '@/api/client';
+import { SIGN_IN } from '@/copy';
 import { getPasswordChecks, PASSWORD_REGEX } from '@/utils/passwordChecks';
 
 interface UseLoginFormArgs {
@@ -9,6 +10,20 @@ interface UseLoginFormArgs {
   redirectPath: string;
   setActiveTab: (tab: 'web' | 'tv' | 'forgot' | 'reset') => void;
   resetToken: string | null;
+}
+
+/** What a failed sign-in says: the TV app's words (LoginViewModel.messageFor). */
+function signInMessage(err: unknown): string {
+  const error = err as Error & { response?: { status?: number } };
+  const status = error.response?.status;
+  // The server's own sentence, unless the client only made one up ("Request failed: 403 ...").
+  const serverText = error.message && !error.message.startsWith('Request failed') ? error.message : '';
+  if (status === 401) return SIGN_IN.wrongLogin;
+  if (status === 403) return serverText || SIGN_IN.cantSignIn;
+  if (status === 429) return SIGN_IN.tooManyAttempts;
+  if (status === 400) return 'Please login using Google Sign-In or contact support.';
+  if (status === undefined && error instanceof TypeError) return SIGN_IN.cantReachServer;
+  return serverText || SIGN_IN.wrongLogin;
 }
 
 // Owns the credentials login/signup/forgot-password/reset-password flows —
@@ -72,7 +87,7 @@ export function useLoginForm({
       }
     } else {
       if (!emailInput.trim() || !passwordInput) {
-        toast.error('Email and password are required');
+        toast.error(SIGN_IN.enterBoth);
         return;
       }
       setCredsLoading(true);
@@ -81,16 +96,7 @@ export function useLoginForm({
         toast.success('Successfully logged in!');
         navigate(redirectPath, { replace: true });
       } catch (err) {
-        const error = err as Error;
-        let message = error.message;
-        if (message.includes('403')) {
-          message = 'Your account is pending administrator approval.';
-        } else if (message.includes('401')) {
-          message = 'Invalid email or password.';
-        } else if (message.includes('400')) {
-          message = 'Please login using Google Sign-In or contact support.';
-        }
-        setCredsError(message || 'Invalid email or password');
+        setCredsError(signInMessage(err));
       } finally {
         setCredsLoading(false);
       }

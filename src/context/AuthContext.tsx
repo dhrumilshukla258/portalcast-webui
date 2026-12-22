@@ -194,10 +194,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     setRefreshToken(null);
     setUser(null);
 
+    // Read before it is removed: the session is ended on the server too (ignored by older servers);
+    // never block sign-out on it.
+    const rt = authStorage.get('refresh_token');
     authStorage.remove('auth_token');
     authStorage.remove('refresh_token');
-    // Revoke the session on the server too (ignored by older servers); never block sign-out on it.
-    const rt = authStorage.get('refresh_token');
     if (rt) void serverLogout(rt).catch(() => undefined);
     authStorage.remove('auth_user');
     clearResponseCache();

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, ChevronLeft, ChevronRight, X, Check, Ban, SlidersHorizontal } from 'lucide-react';
 import type { DiscoverFacets } from '@/api/endpoints/discover';
+import { DISCOVER } from '@/copy';
 
 export type DiscoverFilterKey = 'genre' | 'country' | 'language' | 'network' | 'theme' | 'imdb';
 export type SingleFilterKey = Exclude<DiscoverFilterKey, 'genre'>;
@@ -326,7 +327,7 @@ const PhoneFilters: React.FC<DiscoverFiltersProps> = ({ facets, activeFilters, o
         <h2 className="flex-1 truncate text-xl font-semibold text-fg">{dim ? DIMENSION_LABELS[dim] : 'Filters'}</h2>
         {count > 0 && !dim && (
           <button data-focusable="true" onClick={clearAll} className="rounded-full px-3 py-2 text-sm font-bold text-fg-soft hover:bg-interaction">
-            Clear all
+            {DISCOVER.clearFilters}
           </button>
         )}
       </div>
@@ -514,7 +515,7 @@ const RowFilters: React.FC<DiscoverFiltersProps> = ({ facets, activeFilters, onF
           onClick={clearAll}
           className="flex h-9 items-center gap-1 rounded-full px-3 text-sm font-bold text-fg-muted transition-colors hover:bg-interaction hover:text-fg focus:outline-hidden [&.focused]:text-fg"
         >
-          <X className="h-4 w-4" /> Clear
+          <X className="h-4 w-4" /> {DISCOVER.clearFilters}
         </button>
       )}
     </div>

@@ -10,5 +10,41 @@ export const CAST = {
   series: 'Show cast',
   search: 'Search cast',
   loadFailed: "Couldn't load the cast.",
-  preparing: 'The cast is still being prepared on the server. Try again in a minute.',
+  noneYet: 'No cast to show yet.',
+  noneFound: 'No cast found.',
+} as const;
+
+// Words that match the TV app's (ui/Copy.kt): the TV app is the reference, so a sentence changes there first.
+// (In CAST above, movie, series and search exist on the web only; the TV app's old-server line has no web counterpart, as the server serves this app.)
+
+/** Stream and playback failures shown over the player. */
+export const PLAYER_ERRORS = {
+  channelUnavailable: "This channel isn't available from your provider right now.",
+  titleUnavailable: "This title isn't available from your provider right now.",
+  network: 'Network error while streaming',
+  /** The provider could not start the stream; `status` is its HTTP code when known. */
+  providerFailed: (status?: number) =>
+    status ? `Your provider couldn't start this stream (error ${status}). Try again later.` : "Your provider couldn't start this stream. Try again later.",
+} as const;
+
+/** Discover rows and filters. */
+export const DISCOVER = {
+  recommended: 'Recommended for you',
+  whatsNew: "What's new",
+  becauseYouWatched: (title: string) => `Because you watched ${title}`,
+  clearFilters: 'Clear filters',
+  couldntOpen: (title: string) => `Couldn't open "${title}"`,
+} as const;
+
+/** Sign-in and TV pairing. */
+export const SIGN_IN = {
+  enterBoth: 'Enter your email and password.',
+  wrongLogin: 'Wrong email or password',
+  cantSignIn: "Your account can't sign in right now.",
+  tooManyAttempts: 'Too many attempts, wait 5 minutes',
+  cantReachServer: "Can't reach the server. Check the address, the network, and that the server is running.",
+  generatingCode: 'Generating code…',
+  waitingForApproval: 'Waiting for approval…',
+  codeExpired: 'This code has expired.',
+  generateNewCode: 'Generate new code',
 } as const;

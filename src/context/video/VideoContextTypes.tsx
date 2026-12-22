@@ -93,6 +93,10 @@ export interface VideoContextType {
   setIsSettingsMenuOpen: React.Dispatch<React.SetStateAction<boolean>>;
   setUseProxy: (v: boolean) => void;
   handleSkipButtonClick: (seconds: number, isLeftRight?: boolean) => void;
+  // TV remote seek, as the TV app: a press jumps 10 s; held, the bar moves and one seek is made on release.
+  seekBy: (direction: 1 | -1) => void;
+  scrubHeld: (direction: 1 | -1) => void;
+  scrubRelease: () => boolean;
 
   // --- Vidstack Native Event Handlers ---
   handleCanPlay: () => void;

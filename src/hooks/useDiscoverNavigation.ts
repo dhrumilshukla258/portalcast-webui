@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
 import { toast } from 'react-toastify';
+import { DISCOVER } from '@/copy';
 import { getMedia } from '@/api/endpoints/movies';
 import { getSeries } from '@/api/endpoints/series';
 import { getDiscoverVariants, type DiscoverVariant } from '@/api/endpoints/discover';
@@ -194,7 +195,7 @@ export function useDiscoverNavigation({
         }
       } catch (err) {
         console.error('Failed to open discover item:', err);
-        toast.error('Failed to load title.');
+        toast.error(DISCOVER.couldntOpen(item.title || item.name || ''));
       }
     },
     [pushFrame, handleContentTypeChangeRaw, setCurrentSeriesItem, fetchData, setVariantPickerItem, setVariantPickerOptions, setDetailItem]

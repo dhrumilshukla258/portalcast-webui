@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { formatTime } from '@/utils/helpers';
+import { scrubStepMs, SEEK_STEP_MS } from '@/utils/scrubSpeed';
 import type { SeekOverlayData } from '@/types';
 
 // Owns the "hold skip button to accelerate seek distance" behavior and its
@@ -86,5 +87,88 @@ export function useVideoSeek(
     [SEEK_LEVELS, showControlsAndCursor, setControlsVisible, playerRef]
   );
 
-  return { seekOverlay, handleSkipButtonClick };
+  // --- TV remote: the TV app's seek (PlayerViewModel.seekBy / scrubHeld / scrubRelease) ---
+  // A press jumps 10 s. Held, the bar moves without seeking (starts slow, speeds up to a top
+  // speed set by the title's length, see utils/scrubSpeed.ts) and one seek is made on release.
+  const scrub = useRef<{ start: number; last: number; from: number; target: number } | null>(null);
+  const scrubSafetyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const tvOverlayTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const hideTvOverlayLater = useCallback(() => {
+    if (tvOverlayTimer.current) clearTimeout(tvOverlayTimer.current);
+    tvOverlayTimer.current = setTimeout(() => {
+      setSeekOverlay(null);
+      tvOverlayTimer.current = null;
+    }, 1500);
+  }, []);
+
+  const readTimes = useCallback(() => {
+    const player = playerRef.current;
+    if (!player) return null;
+    return {
+      player,
+      durationMs: (player.state?.duration || player.duration || 0) * 1000,
+      positionMs: (player.state?.currentTime || player.currentTime || 0) * 1000,
+    };
+  }, [playerRef]);
+
+  const seekBy = useCallback(
+    (direction: 1 | -1) => {
+      const t = readTimes();
+      if (!t) return;
+      if (tvOverlayTimer.current) clearTimeout(tvOverlayTimer.current);
+      const target = Math.max(0, Math.min(t.durationMs || Infinity, t.positionMs + direction * SEEK_STEP_MS));
+      t.player.currentTime = target / 1000;
+      setSeekOverlay({
+        visible: true,
+        text: `${direction > 0 ? '+' : '-'}${SEEK_STEP_MS / 1000}s`,
+        time: formatTime(target / 1000),
+        isLeftRight: true,
+      });
+      hideTvOverlayLater();
+    },
+    [readTimes, hideTvOverlayLater]
+  );
+
+  const scrubRelease = useCallback((): boolean => {
+    const s = scrub.current;
+    if (!s) return false;
+    scrub.current = null;
+    if (scrubSafetyTimer.current) clearTimeout(scrubSafetyTimer.current);
+    const t = readTimes();
+    if (t) t.player.currentTime = s.target / 1000;
+    hideTvOverlayLater();
+    return true;
+  }, [readTimes, hideTvOverlayLater]);
+
+  const scrubHeld = useCallback(
+    (direction: 1 | -1) => {
+      const t = readTimes();
+      if (!t || !t.durationMs) return;
+      if (tvOverlayTimer.current) clearTimeout(tvOverlayTimer.current);
+      const now = Date.now();
+      const s = scrub.current;
+      if (!s) {
+        scrub.current = { start: now, last: now, from: t.positionMs, target: t.positionMs };
+      } else {
+        const delta = scrubStepMs(now - s.start, now - s.last, t.durationMs);
+        s.last = now;
+        s.target = Math.max(0, Math.min(t.durationMs, s.target + direction * delta));
+      }
+      const cur = scrub.current!;
+      const moved = Math.abs(cur.target - cur.from) / 1000;
+      setSeekOverlay({
+        visible: true,
+        text: `${cur.target >= cur.from ? '+' : '-'}${formatTime(moved)}`,
+        time: formatTime(cur.target / 1000),
+        isLeftRight: true,
+      });
+      // A key-up that never arrives must not leave the bar hanging: seek where it is.
+      if (scrubSafetyTimer.current) clearTimeout(scrubSafetyTimer.current);
+      scrubSafetyTimer.current = setTimeout(() => scrubRelease(), 1000);
+    },
+    [readTimes, scrubRelease]
+  );
+
+  return { seekOverlay, handleSkipButtonClick, seekBy, scrubHeld, scrubRelease };
 }

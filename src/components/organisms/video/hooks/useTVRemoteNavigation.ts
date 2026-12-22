@@ -41,6 +41,9 @@ export function useTVRemoteNavigation(
     toggleChannelList,
     showControlsAndCursor,
     handleSkipButtonClick,
+    seekBy,
+    scrubHeld,
+    scrubRelease,
     playNextEpisode,
     playPrevEpisode,
     onBack,
@@ -147,6 +150,28 @@ export function useTVRemoteNavigation(
     });
   }, [playerContainerRef, settingsMenuRef]);
 
+  // Left/Right (or Rewind/Fast Forward) on a film or episode. On a TV app, as the TV app does it:
+  // a press jumps 10 s, a held key moves the bar faster and faster and seeks once on release.
+  // The browser keeps the 10 s steps (quick presses speed up, as before).
+  const seekKey = useCallback(
+    (direction: 1 | -1, e: KeyboardEvent, seconds = 10) => {
+      if (!TV_APP) handleSkipButtonClick(direction * seconds, true);
+      else if (e.repeat) scrubHeld(direction);
+      else seekBy(direction);
+    },
+    [handleSkipButtonClick, seekBy, scrubHeld]
+  );
+
+  // The held key let go: one seek to where the bar was moved.
+  useEffect(() => {
+    if (!TV_APP) return;
+    const onKeyUp = (e: KeyboardEvent) => {
+      if ([37, 39, 412, 417].includes(e.keyCode)) scrubRelease();
+    };
+    document.addEventListener('keyup', onKeyUp, { capture: true });
+    return () => document.removeEventListener('keyup', onKeyUp, { capture: true });
+  }, [scrubRelease]);
+
   // TV Key Navigation Logic
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -202,8 +227,8 @@ export function useTVRemoteNavigation(
 
           // Special VOD shortcut: Left/Right key seeks immediately on first press
           if (contentType !== 'tv') {
-            if (e.keyCode === 37) handleSkipButtonClick(-10, true);
-            if (e.keyCode === 39) handleSkipButtonClick(10, true);
+            if (e.keyCode === 37) seekKey(-1, e);
+            if (e.keyCode === 39) seekKey(1, e);
           }
           return;
         }
@@ -271,7 +296,7 @@ export function useTVRemoteNavigation(
                 focusedElement?.getAttribute('data-control') === 'seekbar' ||
                 focusedElement?.getAttribute('data-control') === 'play-pause'
               ) {
-                handleSkipButtonClick(-10, true);
+                seekKey(-1, e);
               } else {
                 const minIndex = 1;
                 if (currentIndex > minIndex) {
@@ -287,7 +312,7 @@ export function useTVRemoteNavigation(
                 focusedElement?.getAttribute('data-control') === 'seekbar' ||
                 focusedElement?.getAttribute('data-control') === 'play-pause'
               ) {
-                handleSkipButtonClick(10, true);
+                seekKey(1, e);
               } else {
                 if (currentIndex < focusable.length - 1) {
                   setFocusSync(currentIndex + 1);
@@ -372,11 +397,11 @@ export function useTVRemoteNavigation(
           break;
         case 412: // Rewind
           e.preventDefault();
-          contentType === 'tv' ? onPrevChannel?.() : handleSkipButtonClick(-30);
+          contentType === 'tv' ? onPrevChannel?.() : seekKey(-1, e, 30);
           break;
         case 417: // Fast Forward
           e.preventDefault();
-          contentType === 'tv' ? onNextChannel?.() : handleSkipButtonClick(30);
+          contentType === 'tv' ? onNextChannel?.() : seekKey(1, e, 30);
           break;
         case 427: // Channel Down
         case 34: // LG Channel Down
@@ -470,7 +495,7 @@ export function useTVRemoteNavigation(
     setShowEpisodeList,
     contentType,
     remote,
-    handleSkipButtonClick,
+    seekKey,
     onPrevChannel,
     onNextChannel,
     channelInfo,

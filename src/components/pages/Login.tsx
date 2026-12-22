@@ -11,6 +11,7 @@ import { PasswordStrengthChecklist } from '@/components/molecules/PasswordStreng
 import { useLoginForm } from '@/hooks/useLoginForm';
 import { useTVDeviceFlow } from '@/hooks/useTVDeviceFlow';
 import { useTheme } from '@/themes/theme';
+import { SIGN_IN } from '@/copy';
 
 export default function Login() {
   const { isLoggedIn, loginWithGoogle, loginWithCredentials } = useAuth();
@@ -443,7 +444,7 @@ export default function Login() {
             {deviceStatus === 'loading' && (
               <div className="flex flex-col items-center py-10 space-y-4">
                 <Loader2 className="w-10 h-10 text-accent animate-spin" />
-                <span className="text-sm text-fg-subtle">Generating authorization codes...</span>
+                <span className="text-sm text-fg-subtle">{SIGN_IN.generatingCode}</span>
               </div>
             )}
 
@@ -470,20 +471,20 @@ export default function Login() {
 
                 <div className="text-xs text-fg-subtle flex items-center space-x-1.5">
                   <Loader2 className="w-3.5 h-3.5 animate-spin text-accent" />
-                  <span>Waiting for mobile authorization...</span>
+                  <span>{SIGN_IN.waitingForApproval}</span>
                 </div>
               </div>
             )}
 
             {deviceStatus === 'expired' && (
               <div className="flex flex-col items-center py-8 space-y-4 text-center">
-                <p className="text-red-400 text-sm">The authorization code has expired.</p>
+                <p className="text-red-400 text-sm">{SIGN_IN.codeExpired}</p>
                 <button
                   onClick={startTVDeviceFlow}
                   className="px-5 py-2.5 rounded-xl ui-brand hover:brightness-110 font-medium text-sm transition-all duration-300 flex items-center space-x-2 shadow-lg shadow-accent/10"
                 >
                   <RefreshCw className="w-4 h-4" />
-                  <span>Generate New Code</span>
+                  <span>{SIGN_IN.generateNewCode}</span>
                 </button>
               </div>
             )}

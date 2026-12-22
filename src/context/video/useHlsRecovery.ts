@@ -3,6 +3,7 @@ import { useCallback, useRef, useState } from 'react';
 import { toast } from 'react-toastify';
 import { isHLSProvider, type MediaProviderAdapter } from '@vidstack/react';
 import { authFetch } from '@/api/client';
+import { PLAYER_ERRORS } from '@/copy';
 import { hlsLibraryUrl } from './hlsLibrary';
 
 // Owns the hls.js error-recovery/retry state machine — extracted from
@@ -77,7 +78,7 @@ export function useHlsRecovery(
 
             if (isNetwork404) {
               if (contentType === 'tv') {
-                setStreamError('Channel is not available 404 status');
+                setStreamError(PLAYER_ERRORS.channelUnavailable);
                 setIsRecovering(false);
               }
               return;
@@ -167,7 +168,7 @@ export function useHlsRecovery(
 
       if (is404) {
         if (contentType === 'tv') {
-          setStreamError('Channel is not available 404 status');
+          setStreamError(PLAYER_ERRORS.channelUnavailable);
           setIsRecovering(false);
           return;
         }
@@ -177,7 +178,7 @@ export function useHlsRecovery(
         error?.code === 4 ||
         error?.message?.includes('500')
       ) {
-        toast.error('Stream error. Please try another source.');
+        toast.error(error?.message?.includes('500') ? PLAYER_ERRORS.providerFailed(500) : PLAYER_ERRORS.titleUnavailable);
         return;
       }
 
@@ -201,7 +202,7 @@ export function useHlsRecovery(
           Math.min(1000 * Math.pow(2, retryCount), 5000)
         );
       } else {
-        toast.error('Failed to load stream after multiple attempts');
+        toast.error(PLAYER_ERRORS.network);
         setIsRecovering(false);
       }
     },

@@ -3,6 +3,7 @@ import { toast } from 'react-toastify';
 import QRCode from 'qrcode';
 import { api } from '@/api/client';
 import { webPlatformAdapter } from '@/api/platform';
+import { SIGN_IN } from '@/copy';
 
 interface DeviceCodeResponse {
   deviceCode: string;
@@ -70,7 +71,8 @@ export function useTVDeviceFlow({ activeTab, isLoggedIn }: UseTVDeviceFlowArgs) 
       }
     } catch (error) {
       console.error('Failed to start TV device flow:', error);
-      toast.error('Failed to generate TV login code.');
+      const e = error as Error & { response?: { status?: number } };
+      toast.error(e.response?.status === 429 ? SIGN_IN.tooManyAttempts : e instanceof TypeError ? SIGN_IN.cantReachServer : e.message || SIGN_IN.cantReachServer);
       setDeviceStatus('expired');
     }
   }, [startPolling]);

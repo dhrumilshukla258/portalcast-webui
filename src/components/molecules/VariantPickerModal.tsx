@@ -3,6 +3,7 @@ import { URL_PATHS } from '@/api/config';
 import type { DiscoverVariant } from '@/api/endpoints/discover';
 import Dialog from '@/components/ui/Dialog';
 import Button from '@/components/ui/Button';
+import { parseVariantLabel } from '@/utils/variantLabels';
 
 interface VariantPickerModalProps {
   isOpen: boolean;
@@ -37,6 +38,7 @@ const VariantPickerModal: React.FC<VariantPickerModalProps> = ({ isOpen, title, 
               ? variant.screenshot_uri
               : `${baseUrl}/api/images${variant.screenshot_uri}`
             : null;
+          const label = parseVariantLabel(variant.variantLabel);
           return (
             <button
               key={`${variant.id}-${index}`}
@@ -53,8 +55,17 @@ const VariantPickerModal: React.FC<VariantPickerModalProps> = ({ isOpen, title, 
                 )}
               </div>
               <span className="text-xs font-bold text-fg-soft group-hover:text-fg sm:text-sm">
-                {variant.variantLabel}
+                {label.primary}
               </span>
+              {label.chips.length > 0 && (
+                <span className="flex flex-wrap justify-center gap-1">
+                  {label.chips.map((chip) => (
+                    <span key={chip.kind + chip.text} className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-fg-muted">
+                      {chip.text}
+                    </span>
+                  ))}
+                </span>
+              )}
             </button>
           );
         })}

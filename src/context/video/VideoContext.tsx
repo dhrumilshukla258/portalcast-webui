@@ -26,6 +26,9 @@ import { useDownloadActions } from '@/context/video/useDownloadActions';
 // (etc.) would otherwise create a brand-new array/function on every render
 // whenever the prop is undefined, defeating the value-object useMemo below
 // even when nothing meaningful changed.
+// How long the player overlay stays after the last key: the TV app's values (PlayerViewModel.OVERLAY_HIDE_MS, PlayerScreen CONTROLS_IDLE_MS).
+const OVERLAY_HIDE_MS = 4000;
+const CONTROLS_ROW_HIDE_MS = 6000;
 const EMPTY_RECEIVERS: any[] = [];
 const noopRefreshReceivers = () => {};
 
@@ -228,15 +231,19 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
     setCursorVisible(true);
     if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
     if (cursorTimeoutRef.current) clearTimeout(cursorTimeoutRef.current);
+    // As the TV app: the overlay hides after OVERLAY_HIDE_MS; while a button of the control row
+    // (not the seek bar) has the remote's focus, after CONTROLS_ROW_HIDE_MS.
+    const rowFocused = playerContainerRef.current?.querySelector('.focused[data-control]');
+    const hideMs = rowFocused && rowFocused.getAttribute('data-control') !== 'seekbar' ? CONTROLS_ROW_HIDE_MS : OVERLAY_HIDE_MS;
     controlsTimeoutRef.current = setTimeout(
       // The settings panel lives in the controls: they stay while it is open.
       () => { if (!settingsOpenRef.current) setControlsVisible(false); },
-      5000
+      hideMs
     );
-    cursorTimeoutRef.current = setTimeout(() => setCursorVisible(false), 5000);
+    cursorTimeoutRef.current = setTimeout(() => setCursorVisible(false), hideMs);
   }, []);
 
-  // Closing the settings panel starts the usual 5 s before the controls hide again.
+  // Closing the settings panel starts the usual 4 s before the controls hide again.
   useEffect(() => {
     if (!isSettingsMenuOpen) showControlsAndCursor();
   }, [isSettingsMenuOpen, showControlsAndCursor]);
@@ -249,7 +256,7 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
     };
   }, [showControlsAndCursor]);
 
-  const { seekOverlay, handleSkipButtonClick } = useVideoSeek(
+  const { seekOverlay, handleSkipButtonClick, seekBy, scrubHeld, scrubRelease } = useVideoSeek(
     playerRef,
     showControlsAndCursor,
     setControlsVisible
@@ -424,6 +431,9 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
       playPrevEpisode,
 
       handleSkipButtonClick,
+      seekBy,
+      scrubHeld,
+      scrubRelease,
       setControlsVisible,
       setCursorVisible,
       setIsTooltipVisible,
@@ -511,6 +521,9 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
       playNextEpisode,
       playPrevEpisode,
       handleSkipButtonClick,
+      seekBy,
+      scrubHeld,
+      scrubRelease,
       showControlsAndCursor,
       cycleFitMode,
       toggleSettingsMenu,

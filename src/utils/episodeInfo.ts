@@ -57,15 +57,14 @@ export function episodeNumber(ep: MediaItem, fallbackIndex: number): number {
 }
 
 /**
- * A whole season in episode order (1, 2, 3...), whichever way the provider listed it (most
- * newest first, some oldest first). As listed when an episode has no number of its own.
+ * Episodes in episode order (1, 2, 3...), whichever way the provider listed them (most newest
+ * first, some oldest first); the TV app's EpisodeInfo.sortEpisodes. An episode without a
+ * number of its own takes its place in the list (1-based); equal numbers keep the list order.
  */
 export function inEpisodeOrder<T extends MediaItem>(eps: T[]): T[] {
-  const nums = eps.map(ownNumber);
-  if (nums.some((n) => n === null)) return eps;
   return eps
-    .map((ep, i) => ({ ep, n: nums[i] as number }))
-    .sort((a, b) => a.n - b.n)
+    .map((ep, i) => ({ ep, i, n: episodeNumber(ep, i) }))
+    .sort((a, b) => a.n - b.n || a.i - b.i)
     .map((x) => x.ep);
 }
 

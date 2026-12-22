@@ -613,7 +613,8 @@ export function useMediaLibrary(isDetailOpen: boolean = false) {
   );
 
   const cycleSort = useCallback(() => {
-    const sortOptions = ['latest', 'alphabetic', 'oldest'];
+    // The TV app's two; a Stalker portal answers any other as 'latest'.
+    const sortOptions = ['latest', 'alphabetic'];
     const currentSort = context.sort || 'latest';
     const nextSort =
       sortOptions[(sortOptions.indexOf(currentSort) + 1) % sortOptions.length];
