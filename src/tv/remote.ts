@@ -102,6 +102,7 @@ export class TvRemote {
     document.addEventListener('keydown', this.onKeyDown);
     document.addEventListener('keyup', this.onKeyUp);
     document.addEventListener('mouseover', this.onPointer, true);
+    document.addEventListener('click', this.onPress, true);
     this.observer = new MutationObserver((records) => {
       for (const r of records) {
         // React rewrites className when a focused element re-renders (a chosen tab, a season):
@@ -119,6 +120,7 @@ export class TvRemote {
       document.removeEventListener('keydown', this.onKeyDown);
       document.removeEventListener('keyup', this.onKeyUp);
       document.removeEventListener('mouseover', this.onPointer, true);
+      document.removeEventListener('click', this.onPress, true);
       this.observer?.disconnect();
       if (this.tabTimer) clearTimeout(this.tabTimer);
       if (this.holdTimer) clearTimeout(this.holdTimer);
@@ -362,6 +364,20 @@ export class TvRemote {
       if (this.tabTimer) { clearTimeout(this.tabTimer); this.tabTimer = null; }
       el.click();
     }
+  };
+
+  /**
+   * Pressed, by OK or a pointer: the viewer has chosen, so it stays the place to be. A row that comes
+   * later (Home still loading, the pressed tab's page on its way) no longer moves the focus to itself.
+   */
+  private onPress = (e: MouseEvent) => {
+    if (!this.opts.isActive()) return;
+    const el = (e.target as Element | null)?.closest?.('[data-focusable="true"]') as HTMLElement | null;
+    if (!el) return;
+    if (el === this.current) { this.placed = false; return; }
+    if (isTyping(el)) return; // focus() would close the keyboard the press has opened
+    const scope = currentScope();
+    if (scope === document || (scope as Element).contains(el)) this.focus(el, { scroll: false });
   };
 
   /** LG's pointer: what it points at is focused (without scrolling: the hand is moving it). */

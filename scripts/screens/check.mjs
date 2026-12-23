@@ -930,7 +930,8 @@ const FLOW_SESSIONS = {
       await tvFocus(p);
     });
   },
-  // Search is pressed before its file is there: Home stays until it is, and the pressed tab keeps the focus.
+  // Search is pressed before its file is there: Home stays until it is, and the pressed tab keeps the focus,
+  // also when a new first row comes to Home meanwhile (a TV starts on the first row until the viewer chooses).
   'flow-slow-tab': async (p) => {
     const S = serverOf(p.ctx);
     let arrive;
@@ -944,7 +945,9 @@ const FLOW_SESSIONS = {
         await p.waitFor('the tab Search', `__t.has('Search')`);
         await p.ev(`(function(){var el=__t.find('Search')[0];el.focus();window.__pressed=el;el.click();})()`);
         await waitNode(() => S.files.some((f) => /\/SearchView-/.test(f)), 5000, 'the file of Search was asked for');
+        await p.ev(`(function(){var row=document.createElement('div');row.setAttribute('data-tv-group','row');row.innerHTML='<button data-focusable="true" tabindex="-1">A late row</button>';var main=document.querySelector('main');main.insertBefore(row,main.firstChild);window.__late=row;})()`);
         await sleep(500);
+        await p.ev('window.__late.remove()');
         if (!(await p.ev(HOME_SIGN))) throw new Error('Home is gone while Search is on its way');
         if (!(await p.ev('window.__pressed.isConnected && document.activeElement === window.__pressed'))) throw new Error('the pressed tab lost the focus');
       } finally { arrive(); }
