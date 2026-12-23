@@ -308,6 +308,7 @@ function api(method, p, q, body, ctx) {
       fixed: [],
     });
   }
+  if (get && p === '/admin/libraries') return json({ scanning: false, roots: [], items: [] }); // the first page of Content
   if (get && p === '/admin/genres') return json([{ id: '9', title: 'Sample Channels', display_name: null, hidden: false, sort_order: null, count: 1 }]);
   if (p.startsWith('/admin/items')) {
     if (!get) return json({ success: true });

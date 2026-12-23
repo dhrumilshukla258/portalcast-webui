@@ -146,7 +146,7 @@ const ChannelGuidePicker: React.FC<ChannelGuidePickerProps> = ({
         <p className="text-fg-muted text-xs">
           {onNow(now.programmes)}
           {saved !== 'own' &&
-            '. While it is not shown it is not fetched: the newest comes with the next guide refresh.'}
+            '. While it is not shown it is not fetched: if it has run out, it comes soon after you save.'}
         </p>
       )}
       {picked === 'none' && (
