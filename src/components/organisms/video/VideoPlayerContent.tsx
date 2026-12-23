@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { progressWriter } from '@/api/progress';
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   MediaPlayer,
   MediaProvider,
@@ -231,6 +231,11 @@ const VideoPlayerContent: React.FC = () => {
     } as PlayerSrc;
   }, [source, rawStreamUrl]);
 
+  // The player is there first and gets its link then: in its very first drawing vidstack writes the link into the page as a
+  // <source>, and the browser opens the stream by itself beside the player, a second connection at the provider.
+  const [drawnKey, setDrawnKey] = useState<typeof playerKey | null>(null);
+  useEffect(() => setDrawnKey(playerKey), [playerKey]);
+
   return (
     <div
       className="h-dvh w-full bg-black"
@@ -254,7 +259,7 @@ const VideoPlayerContent: React.FC = () => {
           title={
             item?.title || seriesItem?.title || channelInfo?.name || 'Video'
           }
-          src={videoSrc}
+          src={drawnKey === playerKey ? videoSrc : ''}
           viewType="video"
           streamType={contentType === 'tv' ? 'live' : 'on-demand'}
           googleCast={{
