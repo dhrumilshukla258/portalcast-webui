@@ -350,7 +350,7 @@ function api(method, p, q, body, ctx) {
  * { status, type, body, headers?, hold?, release? } or null when nothing here answers it.
  * hold: keep the request open (a long poll); release: also answer the held one of that name.
  */
-export function route({ method, path, query, body, range, auth }, ctx) {
+export function route({ method, path, query, body, range, auth, type }, ctx) {
   const S = serverOf(ctx);
   if (path === '/socket.io/') {
     // Engine.IO 4 over polling, just enough for socket.io-client to connect and stay quiet.
@@ -384,7 +384,7 @@ export function route({ method, path, query, body, range, auth }, ctx) {
     // A link of an older server answers 401, as a restarted server does.
     const t = String(query.t);
     const ok = [1, 2, 3, 4, 5, 6].some((n) => t === linkToken(S.gen, n));
-    S.live.push({ t, ok });
+    S.live.push({ t, ok, at: Date.now(), by: type });
     if (S.liveGone) return { status: 404, type: 'text/plain', body: 'no such channel', expected: true };
     if (!ok) return { status: 401, type: 'text/plain', body: 'link expired', expected: true };
     return { status: 200, type: 'application/vnd.apple.mpegurl', body: '#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:0\n#EXTINF:6,\n/live-seg/0.ts\n' };

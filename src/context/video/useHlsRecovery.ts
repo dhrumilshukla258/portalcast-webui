@@ -271,8 +271,15 @@ export function useHlsRecovery(
       fragLoadingMaxRetry: 3,
       fragLoadingRetryDelay: 1000,
     };
+    // vidstack adds the link to the video as a <source> too (for AirPlay). While hls.js has no hold of the video, a
+    // browser that plays HLS itself (Chrome too, by now) opens it as well: a second connection at the provider.
+    const source = provider as unknown as { appendSource: (...args: unknown[]) => void; removeSource: () => void };
+    const append = source.appendSource.bind(provider);
+    source.appendSource = (...args) => { if (hlsInstanceRef.current) append(...args); };
     (provider as any).onInstance?.((hls: any) => {
       hlsInstanceRef.current = hls;
+      // Letting go of the video makes the browser look for a source again.
+      for (const event of ['hlsMediaDetaching', 'hlsDestroying']) hls?.on(event, () => source.removeSource());
       hls?.on('hlsError', (_event: any, data: any) => {
         // What is not fatal hls.js settles itself (another quality, a gap).
         if (!data.fatal || deaf.current) return;

@@ -348,7 +348,7 @@ class Page {
       const hdr = (n) => Object.entries(request.headers || {}).find(([k]) => k.toLowerCase() === n)?.[1];
       let body = request.postData;
       if (body && /json/.test(hdr('content-type') || '')) { try { body = JSON.parse(body); } catch { /* keep text */ } }
-      const r = route({ method: request.method, path: url.pathname, query, body, range: hdr('range'), auth: hdr('authorization') }, this.ctx);
+      const r = route({ method: request.method, path: url.pathname, query, body, range: hdr('range'), auth: hdr('authorization'), type: p.resourceType }, this.ctx);
       if (r?.hold) {
         if (this.ctx.pendingSio && r.name === 'sio') { const b = this.ctx.pendingSio; this.ctx.pendingSio = null; return void (await fulfill({ status: 200, type: 'text/plain; charset=UTF-8', body: b })); }
         this.held.set(r.name, fulfill); // a long poll: answered when something releases it, else open
@@ -769,9 +769,11 @@ const FLOW_SESSIONS = {
       await pressChannel(p, SIGNS.channel);
       const button = `(function(){var e=document.activeElement;return !!e&&e.innerText==='Try again';})()`;
       await p.waitFor('the panel with its button focused', button, 15000);
-      if (S.live.length !== 5) throw new Error(`the channel was asked for ${S.live.length} times`);
+      // Who asked says whose request it is: hls.js (XHR, Fetch) or the browser's own player (Media).
+      const asked = () => `${S.live.length} times: ${S.live.map((x) => `${((x.at - S.live[0].at) / 1000).toFixed(1)} s ${x.by}`).join(', ')}`;
+      if (S.live.length !== 5) throw new Error(`the channel was asked for ${asked()}`);
       await sleep(1500);
-      if (S.live.length !== 5) throw new Error('it is still asked for after giving up');
+      if (S.live.length !== 5) throw new Error(`it is still asked for after giving up, ${asked()}`);
       S.liveGone = false;
       await p.key('Enter', KEYS.Enter);
       await waitNode(() => S.live.length > 5, 5000, 'the channel is asked for again');
