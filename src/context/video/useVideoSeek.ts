@@ -11,7 +11,9 @@ import type { SeekOverlayData } from '@/types';
 export function useVideoSeek(
   playerRef: React.RefObject<any>,
   showControlsAndCursor: () => void,
-  setControlsVisible: (v: boolean) => void
+  setControlsVisible: (v: boolean) => void,
+  /** The film while its player is replaced: where the next one starts. */
+  away: React.RefObject<{ at: number; duration: number } | null>
 ) {
   const seekRunTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const seekRunStart = useRef<number | null>(null);
@@ -23,15 +25,27 @@ export function useVideoSeek(
 
   const SEEK_LEVELS = useMemo(() => [10, 30, 60, 180], []);
 
+  const readTimes = useCallback(() => {
+    const kept = away.current;
+    if (kept) return { durationMs: kept.duration * 1000, positionMs: kept.at * 1000, seek: (seconds: number) => { kept.at = seconds; } };
+    const player = playerRef.current;
+    if (!player) return null;
+    return {
+      durationMs: (player.state?.duration || player.duration || 0) * 1000,
+      positionMs: (player.state?.currentTime || player.currentTime || 0) * 1000,
+      seek: (seconds: number) => { player.currentTime = seconds; },
+    };
+  }, [away, playerRef]);
+
   const handleSkipButtonClick = useCallback(
     (seconds: number, isLeftRight: boolean = false) => {
-      const player = playerRef.current;
-      if (!player) return;
+      const times = readTimes();
+      if (!times) return;
 
       const direction = seconds > 0 ? 1 : -1;
 
-      const currentDuration = player.state?.duration || player.duration || 0;
-      const currentTime = player.state?.currentTime || player.currentTime || 0;
+      const currentDuration = times.durationMs / 1000;
+      const currentTime = times.positionMs / 1000;
 
       if (seekRunTimer.current) clearTimeout(seekRunTimer.current);
       if (seekFadeOutTimer.current) clearTimeout(seekFadeOutTimer.current);
@@ -59,7 +73,7 @@ export function useVideoSeek(
         Math.min(currentDuration, seekRunStart.current! + offset * direction)
       );
 
-      player.currentTime = targetTime;
+      times.seek(targetTime);
 
       setSeekOverlay({
         visible: true,
@@ -84,7 +98,7 @@ export function useVideoSeek(
         }, 300);
       }, 1500);
     },
-    [SEEK_LEVELS, showControlsAndCursor, setControlsVisible, playerRef]
+    [SEEK_LEVELS, showControlsAndCursor, setControlsVisible, readTimes]
   );
 
   // --- TV remote: the TV app's seek (PlayerViewModel.seekBy / scrubHeld / scrubRelease) ---
@@ -102,23 +116,13 @@ export function useVideoSeek(
     }, 1500);
   }, []);
 
-  const readTimes = useCallback(() => {
-    const player = playerRef.current;
-    if (!player) return null;
-    return {
-      player,
-      durationMs: (player.state?.duration || player.duration || 0) * 1000,
-      positionMs: (player.state?.currentTime || player.currentTime || 0) * 1000,
-    };
-  }, [playerRef]);
-
   const seekBy = useCallback(
     (direction: 1 | -1) => {
       const t = readTimes();
       if (!t) return;
       if (tvOverlayTimer.current) clearTimeout(tvOverlayTimer.current);
       const target = Math.max(0, Math.min(t.durationMs || Infinity, t.positionMs + direction * SEEK_STEP_MS));
-      t.player.currentTime = target / 1000;
+      t.seek(target / 1000);
       setSeekOverlay({
         visible: true,
         text: `${direction > 0 ? '+' : '-'}${SEEK_STEP_MS / 1000}s`,
@@ -136,7 +140,7 @@ export function useVideoSeek(
     scrub.current = null;
     if (scrubSafetyTimer.current) clearTimeout(scrubSafetyTimer.current);
     const t = readTimes();
-    if (t) t.player.currentTime = s.target / 1000;
+    t?.seek(s.target / 1000);
     hideTvOverlayLater();
     return true;
   }, [readTimes, hideTvOverlayLater]);

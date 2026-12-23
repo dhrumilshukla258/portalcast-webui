@@ -392,3 +392,101 @@ test('back on the page: the same account keeps its object, a clock looks at the 
   document.dispatchEvent(new Event('visibilitychange'));
   assert.equal(looks, 1);
 });
+
+/** The player's tries (utils/streamTries.ts) with what they led to. */
+const streamRetry = async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const { createStreamRetry } = await import('../src/utils/streamTries.ts');
+  const seen = [];
+  const stream = { loaded: 0 };
+  const retry = createStreamRetry({
+    loaded: () => stream.loaded,
+    waiting: () => {}, plays: () => {}, again: () => seen.push('again'), giveUp: (words) => seen.push(words), stalled: () => seen.push('stalled'),
+  });
+  return { retry, seen, stream, pass: (ms) => t.mock.timers.tick(ms) };
+};
+
+test('a stream that opens and stops each time is opened 7 times more in a minute, then it is said', async (t) => {
+  const { retry, seen, pass } = await streamRetry(t);
+  retry.begin(false);
+  retry.opened();
+  const start = Date.now();
+  while (seen.at(-1) !== 'over' && seen.length < 100) {
+    const pause = retry.failed('over');
+    // hls.js and the video element can both tell of it: counted once.
+    if (pause !== null) assert.equal(retry.failed('over'), undefined);
+    pass(pause ?? 0);
+  }
+  assert.deepEqual(seen, [...Array(7).fill('again'), 'over']);
+  assert.equal(Date.now() - start, 58_000);
+});
+
+test('a stream that sends nothing for 30 s has failed; one that plays or is paused has not', async (t) => {
+  const { retry, seen, pass } = await streamRetry(t);
+  retry.begin(false);
+  pass(29_000);
+  retry.opened();
+  pass(60_000);
+  retry.waits();
+  retry.quiet();
+  pass(60_000);
+  assert.deepEqual(seen, []);
+  retry.waits();
+  pass(30_000);
+  assert.deepEqual(seen, ['stalled']);
+});
+
+test('a slow stream of which something comes is left alone', async (t) => {
+  const { retry, seen, stream, pass } = await streamRetry(t);
+  retry.begin(false);
+  for (let i = 0; i < 5; i += 1) {
+    stream.loaded += 1;
+    pass(30_000);
+  }
+  assert.deepEqual(seen, []);
+  pass(30_000);
+  assert.deepEqual(seen, ['stalled']);
+});
+
+test('while the picture plays on: soon again, never given up; then the usual pauses', async (t) => {
+  const { retry, seen, pass } = await streamRetry(t);
+  retry.begin(false);
+  retry.opened();
+  const go = { inPlace: () => {}, isHeld: true, status: 404 };
+  const pauses = [];
+  for (let i = 0; i < 20; i += 1) {
+    const pause = retry.failed('over', go);
+    pauses.push(pause);
+    pass(pause);
+    retry.plays();
+  }
+  assert.deepEqual(pauses, [0, 1000, ...Array(18).fill(2000)]);
+  assert.equal(retry.failed('over', { ...go, isHeld: false }), 2000);
+  assert.deepEqual(seen, []);
+});
+
+test('what cannot go on in place after all is opened anew', async (t) => {
+  const { retry, seen, pass } = await streamRetry(t);
+  retry.failed('over', { inPlace: () => seen.push('in place') });
+  retry.failed('over');
+  pass(0);
+  assert.deepEqual(seen, ['again']);
+});
+
+test('a stream that goes on by itself is not replaced; one that goes on in place keeps its try', async (t) => {
+  const { retry, seen, pass } = await streamRetry(t);
+  retry.failed('over');
+  pass(0);
+  retry.failed('over');
+  retry.plays(); // the old picture's last word
+  retry.opened();
+  pass(5_000);
+  assert.deepEqual(seen, ['again']);
+  retry.failed('over', { inPlace: () => seen.push('in place') });
+  retry.plays();
+  pass(2_000);
+  assert.deepEqual(seen, ['again', 'in place']);
+  retry.stop();
+  pass(60_000);
+  assert.equal(seen.length, 2);
+});

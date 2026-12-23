@@ -102,13 +102,13 @@ const GROUPS = [{ id: 'g1', title: 'General' }, { id: 'g2', title: 'Sports and n
  * watches (X-Catalog-Version: <start>.<n>, with a Date). The test reads the logs.
  * linkDown: that many film links answer 503 first (a proxy whose server is away); profile: the provider
  * profile (each has a title of its own on Home); homeDown: Home answers 503; *Delay: that answer takes so long;
- * files: the app's own files asked for; goneFile(path): that one answers 404; slowFile (a pattern) waits for slowUntil.
+ * liveGone: channels answer 404; files: the app's own files asked for; goneFile(path): that one answers 404; slowFile (a pattern) waits for slowUntil.
  */
 export const serverOf = (ctx) => (ctx.srv ||= {
   gen: 0, versioned: false, validToken: null, limitMedia: false, channelDelay: 0,
   live: [], proxy: [], movieLinks: 0, channelAsks: 0, refreshes: 0, progress: [],
   guideDown: false, guideEmpty: false, sockets: 0, linkDown: 0, linkDelay: 0, profile: 0, homeDown: false, homeAsks: 0, profileDelay: 0, profileAsks: 0, saveDelay: 0, saved: [], longPages: 0,
-  files: [], goneFile: null, slowFile: null, slowUntil: null,
+  liveGone: false, files: [], goneFile: null, slowFile: null, slowUntil: null,
 });
 export const restartServer = (ctx) => { serverOf(ctx).gen += 1; };
 
@@ -293,7 +293,19 @@ function api(method, p, q, body, ctx) {
   if (get && p === '/admin/overview') {
     return json({
       health: { iptv: 'online', iptvSince: new Date().toISOString(), uptimeSeconds: 93784, memoryMb: 212 },
-      needs: { pendingUsers: 0, brokenStreams: 0, securityAlerts: 0, unmatchedLocal: 0, missingLocal: 0, failedJobs: [], iptvOffline: false },
+      needs: {
+        pendingUsers: 0, brokenStreams: 0, securityAlerts: 0, unmatchedLocal: 0, missingLocal: 0, failedJobs: [], iptvOffline: false,
+        // Two matters for the owner, and the same two as the parts of the server say them.
+        ...(ctx.ownerIsNeeded ? {
+          notices: [
+            { id: 'account', what: 'The provider does not accept this account', toDo: 'Ask the provider whether it is still valid.', since: '2026-12-20T10:00:00.000Z' },
+            { id: 'backup', what: 'The nightly backup fails: not enough room', toDo: 'Make room in the backup folder.', since: '2026-12-21T10:00:00.000Z' },
+          ],
+          iptvOffline: true,
+          providerNotes: ['Signing in to the provider waits 8 minutes: it refused the account', 'The provider wants fewer requests: background work pauses 2 minutes'],
+          failedJobs: [{ name: 'backup', label: 'Back up the database', error: 'not enough room' }, { name: 'sample-job', label: 'Sample job', error: 'it broke off' }],
+        } : {}),
+      },
       watching: [{ user: 'Sample Viewer', title: 'Harbour Lights', kind: 'movie', category: 'Drama', startedAt: Date.now() - 600000 }],
       runningJobs: [],
       today: { activeUsers: 1, connectedDevices: 2, portalRequests: 120, portalErrors: 0, portalSince: new Date().toISOString(), outboundLastHour: 45 },
@@ -373,6 +385,7 @@ export function route({ method, path, query, body, range, auth }, ctx) {
     const t = String(query.t);
     const ok = [1, 2, 3, 4, 5, 6].some((n) => t === linkToken(S.gen, n));
     S.live.push({ t, ok });
+    if (S.liveGone) return { status: 404, type: 'text/plain', body: 'no such channel', expected: true };
     if (!ok) return { status: 401, type: 'text/plain', body: 'link expired', expected: true };
     return { status: 200, type: 'application/vnd.apple.mpegurl', body: '#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:0\n#EXTINF:6,\n/live-seg/0.ts\n' };
   }

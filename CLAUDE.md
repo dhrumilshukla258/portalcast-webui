@@ -51,8 +51,8 @@ is the sibling client: same features, same behaviour, separate code.
 - Every async fetch in `useMediaLibrary` carries a request id; only the newest may commit state.
 - Same behaviour as the Android TV app for progress rows (two rows per episode, `catalogId`),
   episode naming (`src/utils/episodeInfo.ts`), words shown (`src/copy.ts`; the TV app has `ui/Copy.kt`),
-  and the design system. Change one app, mirror the other. Variant labels, episode order and the
-  TV seek ramp have one JSON file of cases, `tests/shared-cases/` (the same file in the TV repo's
+  and the design system. Change one app, mirror the other. Variant labels, episode order, the
+  TV seek ramp and trying a stream again have one JSON file of cases, `tests/shared-cases/` (the same file in the TV repo's
   `app/src/test/resources/shared-cases/`), run by `tests/sharedCases.test.mjs`.
 - New non-admin mutations on the server must sit under `/api/user/*` or they get 403.
 - Every screen must work with the remote alone on TV (`data-focusable`, `useTVFocus`); no hover-only actions.

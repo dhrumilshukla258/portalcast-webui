@@ -328,6 +328,8 @@ export interface AdminOverview {
     catalog?: { version: number; sizeMb: number; checked: number; differed: number };
   };
   needs: {
+    /** What only the owner can do, in words that are ready to show (servers behind the Rust front door). */
+    notices?: { id: string; what: string; toDo: string; since: string }[];
     pendingUsers: number;
     brokenStreams: number;
     securityAlerts: number;

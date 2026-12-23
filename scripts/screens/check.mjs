@@ -533,6 +533,15 @@ const SESSIONS = {
     await p.open(true);
     if (p.v.tv) return; // no Admin page on a TV (the remote cannot use it)
     await screen(p, 'admin', () => p.go('#/admin'), `(__t.text('All good') || __t.text('Something needs a look')) && __t.text('Watching now')`, [{ name: 'Watching now', spec: { sel: 'h2', text: 'Watching now' } }]);
+    // What only the owner can do comes first, each matter once: its duplicates are hidden, other trouble is not.
+    await screen(p, 'admin-notices', async () => {
+      p.ctx.ownerIsNeeded = true;
+      await p.waitFor('the notices', `__t.text('Something needs a look') && document.body.innerText.includes('Ask the provider whether it is still valid.')`, 15000);
+      const rows = await p.ev(`Array.from(document.querySelectorAll('section')).filter(function(s){var h=s.querySelector('h2');return h&&h.innerText==='Needs you';}).flatMap(function(s){return Array.from(s.querySelectorAll('li button'));}).map(function(b){return b.innerText;})`);
+      p.ctx.ownerIsNeeded = false;
+      const wanted = ['The provider does not accept', 'The nightly backup fails', 'The provider wants fewer requests', 'Sample job failed'];
+      if (rows.length !== wanted.length || !wanted.every((text, i) => rows[i].startsWith(text))) throw new Error(`"Needs you" shows ${JSON.stringify(rows)}`);
+    }, `__t.text('Watching now')`);
     await screen(p, 'settings', async () => {
       await p.click('Server', { sel: 'button', text: 'Server' });
       await p.click('Settings & jobs', { sel: 'button', text: 'Settings & jobs' });
@@ -749,6 +758,24 @@ const FLOW_SESSIONS = {
         await p.waitFor('Home goes on with the second episode', `__t.has({sel:'h2',text:${JSON.stringify(SIGNS.series)}}) && __t.has({sel:'span',text:'Salt Wind',has:true})`, 6000);
         if (await p.ev(row)) throw new Error(`${SIGNS.series} is in Continue Watching twice: the big picture and the row`);
       }
+    });
+  },
+  // A channel that is not there: asked for 5 times in 8 s, then the panel with "Try again" focused, which plays it once it is there.
+  'flow-gone': async (p) => {
+    const S = serverOf(p.ctx); S.liveGone = true;
+    await p.open(true);
+    await flow(p, 'channel-gone', async () => {
+      await toLive(p);
+      await pressChannel(p, SIGNS.channel);
+      const button = `(function(){var e=document.activeElement;return !!e&&e.innerText==='Try again';})()`;
+      await p.waitFor('the panel with its button focused', button, 15000);
+      if (S.live.length !== 5) throw new Error(`the channel was asked for ${S.live.length} times`);
+      await sleep(1500);
+      if (S.live.length !== 5) throw new Error('it is still asked for after giving up');
+      S.liveGone = false;
+      await p.key('Enter', KEYS.Enter);
+      await waitNode(() => S.live.length > 5, 5000, 'the channel is asked for again');
+      await p.waitFor('the panel goes', `!document.querySelector('[data-problem]')`, 3000);
     });
   },
   // The guide shows for a channel (what is on now).
@@ -1006,8 +1033,8 @@ const FLOW_SESSIONS = {
 };
 Object.assign(SESSIONS, FLOW_SESSIONS);
 
-const SCREEN_NAMES = { signin: ['signin'], browse: ['home', 'movies', 'film', 'series', 'live', 'sports', 'search', 'mylist', 'filters'], player: ['player'], admin: ['admin', 'settings', 'channel-guide'],
-  'flow-restart': ['restart'], 'flow-reload': ['restart-reload'], 'flow-refused': ['film-refused'], 'flow-next': ['next-episode'], 'flow-guide': ['live-guide'], 'flow-expired': ['sign-in-expired'],
+const SCREEN_NAMES = { signin: ['signin'], browse: ['home', 'movies', 'film', 'series', 'live', 'sports', 'search', 'mylist', 'filters'], player: ['player'], admin: ['admin', 'admin-notices', 'settings', 'channel-guide'],
+  'flow-restart': ['restart'], 'flow-reload': ['restart-reload'], 'flow-refused': ['film-refused'], 'flow-next': ['next-episode'], 'flow-guide': ['live-guide'], 'flow-gone': ['channel-gone'], 'flow-expired': ['sign-in-expired'],
   'flow-late': ['late-answer'], 'flow-profile': ['profile-switch'], 'flow-cast': ['after-a-cast'], 'flow-season': ['season-change'],
   'flow-tv-signin': ['tv-sign-in'], 'flow-slow-tab': ['slow-tab'], 'flow-old-build': ['old-build'] };
 const FLOW_SIZES = ['390x844', '1366x768', 'tv-1920x1080'];

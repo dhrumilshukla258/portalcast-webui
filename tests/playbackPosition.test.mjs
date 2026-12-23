@@ -12,6 +12,13 @@ test('a resume or cast position takes precedence and survives a provider reload'
   assert.equal(await storage.getTime(), 0);
 });
 
+test('a film opened again starts where the viewer moved to meanwhile, and there again if that fails', async () => {
+  let place = 500;
+  const storage = playbackPositionStorage(42, async () => 0, () => { const p = place; place = null; return p; });
+  assert.equal(await storage.getTime(), 500);
+  assert.equal(await storage.getTime(), 500);
+});
+
 test('a missing position waits for saved progress and a failed lookup starts at zero', async () => {
   let resolveTime;
   const slow = playbackPositionStorage(undefined, () => new Promise(resolve => { resolveTime = resolve; }));

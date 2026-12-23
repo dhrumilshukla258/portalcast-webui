@@ -6,10 +6,13 @@ const noPreference = async () => null;
 export function playbackPositionStorage(
   initialTime: number | undefined,
   readSavedTime: () => Promise<number>,
+  /** Where a film that is opened again goes on (moved by the viewer while it was waited for); null: as kept here. */
+  takePlace: () => number | null = () => null,
 ): MediaStorage {
   let position = Number.isFinite(initialTime) ? initialTime : undefined;
   return {
     async getTime() {
+      position = takePlace() ?? position;
       if (position === undefined) position = await readSavedTime().catch(() => 0);
       return Number.isFinite(position) && position > 2 ? position : 0;
     },

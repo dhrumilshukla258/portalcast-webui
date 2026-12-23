@@ -35,6 +35,8 @@ export function useTVRemoteNavigation(
     contentType,
     channelInfo,
     showNextEpisodeButton,
+    streamError,
+    togglePlay,
     onPrevChannel,
     onNextChannel,
     toggleFavorite,
@@ -104,6 +106,10 @@ export function useTVRemoteNavigation(
 
   const getVisibleFocusableElements = useCallback((): HTMLElement[] => {
     if (!playerContainerRef.current) return [];
+
+    // It gave up: only the panel's buttons.
+    const problem = playerContainerRef.current.querySelector('[data-problem]');
+    if (problem) return Array.from(problem.querySelectorAll<HTMLElement>('[data-focusable="true"]'));
 
     // Tizen TV settings menu items are nested.
     if (navRef.current.isSettingsOpen && settingsMenuRef.current) {
@@ -213,6 +219,17 @@ export function useTVRemoteNavigation(
       currentIndex = Math.max(0, Math.min(currentIndex, focusable.length - 1));
       const focusedElement = focusable[currentIndex];
 
+      if (streamError && [37, 38, 39, 40, 13].includes(e.keyCode)) {
+        e.preventDefault();
+        if (e.keyCode === 13) {
+          // Not the end of a long press that chose the channel.
+          if (!e.repeat) (focusable.find((el) => el === document.activeElement) ?? focusedElement)?.click();
+        } else {
+          setFocusSync(e.keyCode < 39 ? 0 : focusable.length - 1);
+        }
+        return;
+      }
+
       // Handle Directional & OK Keys
       if ([37, 38, 39, 40, 13].includes(e.keyCode)) {
         if (wereControlsHidden) {
@@ -272,7 +289,7 @@ export function useTVRemoteNavigation(
               if (focusedElement) {
                 const control = focusedElement.getAttribute('data-control');
                 if (control === 'play-pause') {
-                  remote.togglePaused();
+                  togglePlay(remote);
                 } else if (control === 'fullscreen') {
                   remote.toggleFullscreen();
                 } else if (control === 'settings-menu') {
@@ -349,7 +366,7 @@ export function useTVRemoteNavigation(
               if (focusedElement) {
                 const control = focusedElement.getAttribute('data-control');
                 if (control === 'play-pause') {
-                  remote.togglePaused();
+                  togglePlay(remote);
                 } else if (control === 'fullscreen') {
                   remote.toggleFullscreen();
                 } else if (control === 'settings-menu') {
@@ -372,7 +389,7 @@ export function useTVRemoteNavigation(
         case 19:
         case 10252: // Play/Pause
           e.preventDefault();
-          remote.togglePaused();
+          togglePlay(remote);
           break;
         // A keyboard's (YouTube's keys): Space or K plays and pauses, F full screen, M mute.
         // Not with Cmd/Ctrl/Alt (the browser's own), and Space presses the row in an open menu.
@@ -383,7 +400,7 @@ export function useTVRemoteNavigation(
           // everywhere else; K still plays and pauses from anywhere.
           if (e.keyCode === 32 && t && (t.tagName === 'BUTTON' || t.getAttribute('role') === 'button')) break;
           e.preventDefault();
-          remote.togglePaused();
+          togglePlay(remote);
           break;
         case 70: // F
           if (e.metaKey || e.ctrlKey || e.altKey) break;
@@ -512,6 +529,8 @@ export function useTVRemoteNavigation(
     setControlsVisible,
     showNextEpisodeButton,
     setShowNextEpisodeButton,
+    streamError,
+    togglePlay,
     tvChannelListRef,
     episodeOverlayRef,
   ]);
@@ -548,7 +567,13 @@ export function useTVRemoteNavigation(
     setFocusedIndex,
     controlsVisible,
     seekOverlay,
+    streamError,
   ]);
+
+  // The panel's first button, "Try again", has the focus. (After the effect above, which keeps the index it had.)
+  useEffect(() => {
+    if (streamError) setFocusSync(0);
+  }, [streamError, setFocusSync]);
 
   // Default focus when controls transition to visible
   useEffect(() => {

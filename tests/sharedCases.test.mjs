@@ -14,6 +14,7 @@ import {
 } from '../src/utils/showProgress.ts';
 import { filterLine } from '../src/utils/discoverFilterText.ts';
 import { ratingLabel } from '../src/utils/titleFormat.ts';
+import { createStreamTries } from '../src/utils/streamTries.ts';
 import { seasonNumberOrNull } from '../src/utils/seasonNumber.ts';
 
 const load = (file) => JSON.parse(readFileSync(new URL(`./shared-cases/${file}`, import.meta.url), 'utf8'));
@@ -30,6 +31,20 @@ test('variant labels split as the TV app splits them', () => {
 test('a held seek key speeds up as on the TV app', () => {
   for (const c of cases('scrub-speed.json')) {
     assert.equal(scrubStepMs(c.heldMs, c.sinceLastMs, c.durationMs), c.stepMs, c.name);
+  }
+});
+
+test('a stream that stops is tried again as on the TV apps', () => {
+  for (const c of cases('stream-tries.json')) {
+    const tries = createStreamTries();
+    c.steps.forEach((s, i) => {
+      const name = `${c.name}, step ${i + 1}`;
+      if (s.do === 'fails') assert.equal(tries.failed(s.atMs, s.status), s.pauseMs, name);
+      else if (s.do === 'plays') tries.plays(s.atMs);
+      else if (s.do === 'refused') assert.equal(tries.mayAskAnew(s.atMs), s.asksAnew, name);
+      else if (s.do === 'again') tries.reset();
+      else assert.fail(`unknown step ${s.do}`);
+    });
   }
 });
 

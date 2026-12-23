@@ -20,6 +20,7 @@ import '@/components/organisms/video/VideoPlayerContent.css';
 
 import { BufferingOverlay } from '@/components/molecules/BufferingOverlay';
 import ActivityIndicator from '@/components/ui/ActivityIndicator';
+import Button from '@/components/ui/Button';
 import { SeekOverlay } from '@/components/molecules/SeekOverlay';
 import { TopBar } from '@/components/organisms/layout/TopBar';
 import { TVControls } from '@/components/organisms/video/TVControls';
@@ -34,7 +35,7 @@ import { useTVRemoteNavigation } from '@/components/organisms/video/hooks/useTVR
 import { useTouchGestures } from '@/components/organisms/video/hooks/useTouchGestures';
 
 import { playbackPositionStorage } from '@/utils/playbackPosition';
-import { EPISODES } from '@/copy';
+import { EPISODES, PLAYER } from '@/copy';
 
 const VideoPlayerContent: React.FC = () => {
   const {
@@ -63,11 +64,16 @@ const VideoPlayerContent: React.FC = () => {
     previewChannelInfo,
     channelInfo,
     channelGroups,
-    retryCount,
     reloadTrigger,
-    isRecovering,
+    recovering,
+    startsPaused,
+    takePlace,
+    togglePlay,
+    handleWaiting,
     isTizen,
     streamError,
+    tryAgain,
+    retry,
 
     onProviderChange,
     handleCanPlay,
@@ -96,8 +102,8 @@ const VideoPlayerContent: React.FC = () => {
   const initialTime = initialPlaybackState?.currentTime;
   const storage = useMemo(() => {
     if (contentType === 'tv') return null;
-    return playbackPositionStorage(initialTime, async () => (progressId ? progressWriter.start(String(progressId)) : 0));
-  }, [contentType, progressId, initialTime]);
+    return playbackPositionStorage(initialTime, async () => (progressId ? progressWriter.start(String(progressId)) : 0), takePlace);
+  }, [contentType, progressId, initialTime, takePlace]);
   const remote = useMediaRemote(playerRef);
   const source = useProxy ? streamUrl || rawStreamUrl : rawStreamUrl || streamUrl;
   const playerKey = JSON.stringify([reloadTrigger, useProxy, source, progressId]);
@@ -176,7 +182,9 @@ const VideoPlayerContent: React.FC = () => {
     const player = playerRef.current;
     if (!player) return;
 
-    const handlePause = () => {
+    const handlePause = (event: any) => {
+      // The viewer's own pause stays one.
+      if (event?.request?.type === 'media-pause-request') return;
       if ((contentType === 'tv' || player.state.started) && (player.state?.waiting || player.waiting)) {
         setTimeout(() => {
           player.play().catch((err: any) => {
@@ -253,7 +261,7 @@ const VideoPlayerContent: React.FC = () => {
             language: 'en-US',
           }}
           playsInline
-          autoplay
+          autoplay={!startsPaused}
           storage={storage}
           load="eager"
           ref={playerRef}
@@ -268,6 +276,9 @@ const VideoPlayerContent: React.FC = () => {
           }}
           onVolumeChange={handleVolumeChange}
           onTimeUpdate={handleTimeUpdate}
+          onWaiting={handleWaiting}
+          onPlaying={retry.opened}
+          onPause={retry.quiet}
           onError={handleError}
           onEnded={handleEnded}
           onDoubleClick={() => {
@@ -311,7 +322,7 @@ const VideoPlayerContent: React.FC = () => {
               // player above), which must not pause and resume on the way.
               window.clearTimeout(clickPause.current);
               if (e.detail > 1) return;
-              clickPause.current = window.setTimeout(() => remote.togglePaused(), 250);
+              clickPause.current = window.setTimeout(() => togglePlay(remote), 250);
             }}
           />
 
@@ -383,37 +394,23 @@ const VideoPlayerContent: React.FC = () => {
               </div>
             )}
 
-          {isRecovering && (
-            <div className="absolute z-50 flex h-full w-full flex-col items-center justify-center bg-page/90 text-fg backdrop-blur-md">
-              <ActivityIndicator className="mb-6 text-4xl text-accent" />
-              <div className="flex flex-col items-center space-y-2 text-center">
-                <div className="text-2xl font-bold tracking-wider text-accent">
-                  Connecting...
-                </div>
-                <div className="text-sm font-medium tracking-wide transition-colors duration-300">
-                  {retryCount > 0 ? (
-                    <span className="text-amber-400/90">
-                      Retrying connection ({retryCount})...
-                    </span>
-                  ) : (
-                    <span className="text-fg-muted">
-                      Establishing secure stream
-                    </span>
-                  )}
-                </div>
-              </div>
+          {/* Under the controls: Back and the channel keys work meanwhile. */}
+          {recovering && !streamError && (
+            <div role="status" className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-6 bg-page/90 text-center">
+              <ActivityIndicator className="text-4xl text-accent" />
+              <span className="text-lg font-medium text-fg">{recovering}</span>
             </div>
           )}
 
           {streamError && (
-            <div className="absolute inset-0 z-10 flex items-center justify-center bg-black pointer-events-none">
-              <div className="ui-player-float w-[90%] max-w-md p-6 rounded-xl border border-line bg-panel/95 text-center shadow-2xl shadow-black/80 space-y-3">
-                <h3 className="text-lg font-bold text-red-500 tracking-wide">
-                  Error 404: Signal Not Found
-                </h3>
-                <p className="text-sm text-fg-soft font-medium leading-relaxed px-2">
-                  We are currently unable to fetch the broadcast from the provider. Please try again later
-                </p>
+            <div className="absolute inset-0 z-50 flex items-center justify-center bg-black" onDoubleClick={(e) => e.stopPropagation()}>
+              <div data-problem role="alert" className="ui-player-float w-[90%] max-w-md space-y-3 rounded-xl border border-line bg-panel/95 p-6 text-center shadow-2xl shadow-black/80">
+                <h3 className="text-lg font-bold text-red-500">{PLAYER.problem}</h3>
+                <p className="px-2 text-sm font-medium leading-relaxed text-fg-soft">{streamError}</p>
+                <div className="flex justify-center gap-4 pt-3">
+                  <Button variant="primary" autoFocus onClick={tryAgain}>{PLAYER.tryAgain}</Button>
+                  <Button onClick={onBack}>{PLAYER.back}</Button>
+                </div>
               </div>
             </div>
           )}

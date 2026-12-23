@@ -91,15 +91,10 @@ test('after a restart the links are checked before one is played; another viewer
   assert.equal(s.anew.length, 3);
 });
 
-test('one new link per start, then the message; another one after it has played', async () => {
-  let time = 0;
-  const link = createPlayLink(() => time);
-  let n = 0;
-  link.begin(async () => `/new-${(n += 1)}`);
-  assert.deepEqual(await link.renew('/old'), { url: '/new-1' });
-  assert.equal(await link.renew('/new-1'), 'refused');
-  time += 60_000;
-  assert.deepEqual(await link.renew('/new-1'), { url: '/new-2' });
+test('a new link, or word that there is none', async () => {
+  const link = createPlayLink();
+  link.begin(async () => '/new');
+  assert.deepEqual(await link.renew('/old'), { url: '/new' });
   link.begin(async () => '/same');
   assert.equal(await link.renew('/same'), 'refused');
   link.begin(async () => { throw new Error('offline'); });

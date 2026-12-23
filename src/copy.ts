@@ -25,10 +25,23 @@ export const PLAYER_ERRORS = {
   titleUnavailable: "This title isn't available from your provider right now.",
   network: 'Network error while streaming',
   rateLimited: 'Server is rate limiting, retrying…',
+  /** The same once it gave up. */
+  tooManyRequests: 'The server is getting too many requests. Try again in a minute.',
+  keepsStopping: 'This channel keeps stopping. Try again later.',
   authExpired: (status: number) => `Stream authorization expired (HTTP ${status})`,
   /** The provider could not start the stream; `status` is its HTTP code when known. */
   providerFailed: (status?: number) =>
     status ? `Your provider couldn't start this stream (error ${status}). Try again later.` : "Your provider couldn't start this stream. Try again later.",
+} as const;
+
+/** The player while it opens a stream again, and its panel once it gave up. */
+export const PLAYER = {
+  reauthorizing: 'Re-authorizing stream…',
+  reopening: 'The channel stopped. Trying again…',
+  tryingAgain: 'Trying again…',
+  problem: 'Playback problem',
+  tryAgain: 'Try again',
+  back: 'Back',
 } as const;
 
 /** Discover rows and filters. */

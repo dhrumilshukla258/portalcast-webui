@@ -2,6 +2,7 @@
 import { createContext, type RefObject } from 'react';
 import type { VideoFitMode, SeekOverlayData } from '@/types';
 import type { MediaProviderAdapter } from '@vidstack/react';
+import type { createStreamRetry } from '@/utils/streamTries';
 
 export interface VideoContextType {
   // --- Refs ---
@@ -34,11 +35,21 @@ export interface VideoContextType {
   isFavorite: boolean;
 
   // --- System States ---
-  retryCount: number;
   reloadTrigger: number;
-  isRecovering: boolean;
+  /** What is said while a stream that stopped is opened again. */
+  recovering: string | null;
+  /** It was paused when it failed. */
+  startsPaused: boolean;
+  /** The player is dead or not open yet; play, pause and seek count for the one that comes. */
+  isReplaced: boolean;
+  takePlace: () => number | null;
+  togglePlay: (remote: { togglePaused: () => void }) => void;
+  handleWaiting: () => void;
   isTizen: boolean;
+  /** Why it gave up; the panel offers `tryAgain`. */
   streamError: string | null;
+  tryAgain: () => void;
+  retry: Pick<ReturnType<typeof createStreamRetry>, 'opened' | 'quiet'>;
 
   // --- Data / Props ---
   streamUrl?: string | null;

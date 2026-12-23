@@ -2,320 +2,322 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'react-toastify';
 import { isHLSProvider, type MediaProviderAdapter } from '@vidstack/react';
-import { PLAYER_ERRORS } from '@/copy';
+import { PLAYER, PLAYER_ERRORS } from '@/copy';
+import { onPageReturn } from '@/utils/pageReturn';
 import { errorWords } from '@/utils/playLink';
+import { createStreamRetry } from '@/utils/streamTries';
 import { hlsLibraryUrl } from './hlsLibrary';
 
-// The server cannot be reached for a new link: asked again this often, for this long.
-const AWAY_RETRY_MS = 3000;
-const AWAY_TRIES = 100;
-/** A stream that played this long was a good one: the pauses between tries start small again. */
-const STEADY_MS = 10_000;
+/** A media error this long after the last one is recovered at once, by vidstack, and nothing is said. */
+const MEDIA_ERROR_MS = 60_000;
 
-// Owns the hls.js error-recovery/retry state machine — extracted from
-// VideoContext.tsx. This is the logic behind the "channel keeps
-// reconnecting" investigation: vidstack only auto-recovers fatal *media*
-// errors itself; fatal *network* errors reach `handleError` with no attempt
-// at recovery, so this tries hls.js's own in-place `startLoad()` first and
-// only falls back to a full player remount (new `reloadTrigger`, which
-// re-fetches the manifest as a brand-new session) as a last resort.
+type ContentType = 'movie' | 'series' | 'tv';
+
+/** What the panel says when it gives up after an answer of `status` (undefined: no answer). */
+const wordsFor = (contentType: ContentType, status?: number): string => {
+  if (status === 401 || status === 403) return PLAYER_ERRORS.authExpired(status);
+  if (status === 404) return contentType === 'tv' ? PLAYER_ERRORS.channelUnavailable : PLAYER_ERRORS.titleUnavailable;
+  if (status === 429) return PLAYER_ERRORS.tooManyRequests;
+  return status && status >= 500 ? PLAYER_ERRORS.providerFailed(status) : PLAYER_ERRORS.network;
+};
+
+/**
+ * What happens when the stream fails, ends (Live TV) or stalls. When and how often it is opened again is the rule
+ * in utils/streamTries.ts; it begins where hls.js' few quiet retries end. hls.js goes on in place where it can, so
+ * what is loaded plays on; otherwise the player is built anew (`reloadTrigger`).
+ */
 export function useHlsRecovery(
-  contentType: 'movie' | 'series' | 'tv',
+  contentType: ContentType,
   streamUrl: string | null | undefined,
+  itemId: string | null | undefined,
   playerRef: React.RefObject<any>,
   onLinkRefused?: (position?: number) => Promise<boolean | 'away'>
 ) {
   const hlsInstanceRef = useRef<any>(null);
-  const mediaErrorRecoveryAttempted = useRef(false);
-  const isRetrying = useRef(false);
-  // The last 401, 403 or 429 a failure named: it picks the words when retries run out.
-  const lastStatus = useRef<number | null>(null);
-
-  const [retryCount, setRetryCount] = useState(0);
   const [reloadTrigger, setReloadTrigger] = useState(0);
-  const [isRecovering, setIsRecovering] = useState(false);
+  /** What is said while it is opened again. */
+  const [recovering, setRecovering] = useState<string | null>(null);
+  /** Set once it gave up: the panel with "Try again". */
   const [streamError, setStreamError] = useState<string | null>(null);
+  /** The viewer had it paused when it failed: it waits for them. */
+  const [startsPaused, setStartsPaused] = useState(false);
+  const startsPausedNow = useRef(startsPaused);
+  const willStartPaused = useCallback((value: boolean) => {
+    startsPausedNow.current = value;
+    setStartsPaused(value);
+  }, []);
+  /** The player on the page is dead or not open yet: play, pause and seek are kept for the one that comes. */
+  const [isReplaced, setIsReplaced] = useState(false);
+  const isReplacedNow = useRef(false);
+  /** Where the film was, or the viewer moved to since, while it is replaced (seconds). */
+  const away = useRef<{ at: number; duration: number } | null>(null);
+  /** The place the last player was opened at: it may fail before it got there. */
+  const lastPlace = useRef(0);
+  const mediaErrorAt = useRef(-Infinity);
+  /** It gave up while the picture plays on from what is loaded: said when that is used up. */
+  const heldMessage = useRef<string | null>(null);
+  /** What plays has opened at least once, so it is there and this browser can play it. */
+  const hasOpened = useRef(false);
+  /** A new link is asked for, or it gave up: further errors of the old player say nothing. */
+  const deaf = useRef(false);
 
-  // A new link is being asked for: the old one's further errors say nothing.
-  const renewing = useRef(false);
+  const isPaused = useCallback(() => {
+    const state = playerRef.current?.state;
+    return isReplacedNow.current || !state?.started ? startsPausedNow.current : !!state.paused;
+  }, [playerRef]);
+  const isPlaying = useCallback(() => !isReplacedNow.current && !!playerRef.current?.state?.playing, [playerRef]);
+  const setReplaced = useCallback((value: boolean) => {
+    if (value) {
+      willStartPaused(isPaused());
+      const state = playerRef.current?.state;
+      if (contentType !== 'tv' && !away.current) {
+        const at = Number(state?.currentTime) || lastPlace.current;
+        if (at > 0) away.current = { at, duration: Number(state?.duration) || 0 };
+      }
+    }
+    isReplacedNow.current = value;
+    setIsReplaced(value);
+  }, [contentType, isPaused, playerRef, willStartPaused]);
+  /** For the player that comes (utils/playbackPosition.ts): where it starts. */
+  const takePlace = useCallback((): number | null => {
+    if (!away.current) return null;
+    lastPlace.current = away.current.at;
+    away.current = null;
+    return lastPlace.current;
+  }, []);
+  const giveUp = useRef<(message: string) => void>(() => {});
+  const stalled = useRef(() => {});
+  const [retry] = useState(() => createStreamRetry({
+    waiting: ({ stopped, inPlace, isHeld }) => {
+      // The picture goes on from what is loaded, or is paused: nothing to say yet.
+      if (isHeld || (inPlace && isPaused())) return;
+      if (!inPlace) setReplaced(true);
+      setRecovering(contentType === 'tv' && stopped ? PLAYER.reopening : PLAYER.tryingAgain);
+    },
+    again: () => setReloadTrigger((n) => n + 1),
+    plays: () => {
+      hasOpened.current = true;
+      setRecovering(null);
+      if (isReplacedNow.current) setReplaced(false);
+      // It plays: the place was taken, or is not needed as the old player went on. (Merely open, it is still to be taken.)
+      if (playerRef.current?.state?.playing) away.current = null;
+    },
+    giveUp: (message) => giveUp.current(message),
+    stalled: () => stalled.current(),
+    loaded: () => Number(playerRef.current?.state?.bufferedEnd) || 0,
+  }));
+  stalled.current = () => {
+    if (!deaf.current && !isPaused()) retry.failed(PLAYER_ERRORS.network);
+  };
+  giveUp.current = (message) => {
+    deaf.current = true;
+    // Whatever starts next is the viewer's choice.
+    retry.stop();
+    retry.reset();
+    setRecovering(null);
+    if (isPlaying()) {
+      heldMessage.current = message;
+      return;
+    }
+    setStreamError(message);
+  };
+  useEffect(() => () => retry.stop(), [retry]);
+
   // What plays now, null once the player is closed.
   const current = useRef<string | null | undefined>(streamUrl);
   useEffect(() => {
     current.current = streamUrl;
-    renewing.current = false;
     return () => { current.current = null; };
   }, [streamUrl]);
-  /** Tries since the stream last played for a while; one that ends at once keeps its count. */
-  const tries = useRef(0);
-  const playsSince = useRef<number | null>(null);
-  const renew = useCallback(async (): Promise<boolean> => {
-    renewing.current = true;
-    setIsRecovering(true);
-    const mine = streamUrl;
-    const played = playsSince.current;
-    try {
-      const position = contentType === 'tv' ? undefined : Number(playerRef.current?.currentTime) || undefined;
-      for (let asked = 1; ; asked += 1) {
-        const renewed = (await onLinkRefused?.(position)) ?? false;
-        if (renewed !== 'away' || asked >= AWAY_TRIES) return renewed === true;
-        await new Promise((resolve) => setTimeout(resolve, AWAY_RETRY_MS));
-        // Closed, something else plays, or this one goes on by itself.
-        if (current.current !== mine || playsSince.current !== played) return true;
-      }
-    } finally {
-      // A newer stream's errors are its own.
-      if (current.current === mine || current.current === null) {
-        renewing.current = false;
-        setIsRecovering(false);
-      }
-    }
-  }, [contentType, onLinkRefused, playerRef, streamUrl]);
-  /** 401 or 403: a new link once, as in the TV apps, else the message; the same link never turns good. */
-  const refused = useCallback(async (status: number) => {
-    if (renewing.current) return;
-    if (!(await renew())) toast.error(PLAYER_ERRORS.authExpired(status), { toastId: 'stream-refused' });
-  }, [renew]);
-  // hls.js keeps the listener it got at its start.
-  const refusedRef = useRef(refused);
-  refusedRef.current = refused;
 
-  const retryTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(retryTimer.current), []);
-  /** A new stream starts: nothing of the last one's recovery is left. */
+  const itemRef = useRef(itemId);
+  itemRef.current = itemId;
+  /** What a new link is being asked for. */
+  const askingFor = useRef<{ itemId: string | null | undefined } | null>(null);
+  /** Another link plays: of something else, or a new one of the same, which goes on with the tries it had. */
   const resetRecoveryState = useCallback(() => {
-    // A try still waiting was for what failed before.
-    clearTimeout(retryTimer.current);
-    tries.current = 0;
-    playsSince.current = null;
-    setIsRecovering(false);
-    isRetrying.current = false;
-    setRetryCount(0);
-    mediaErrorRecoveryAttempted.current = false;
-    lastStatus.current = null;
-  }, []);
+    const same = askingFor.current !== null && askingFor.current.itemId === itemRef.current;
+    askingFor.current = null;
+    deaf.current = false;
+    heldMessage.current = null;
+    if (!same) {
+      willStartPaused(false);
+      hasOpened.current = false;
+      away.current = null;
+      lastPlace.current = 0;
+      mediaErrorAt.current = -Infinity;
+      setReplaced(false);
+    }
+    setRecovering(null);
+    setStreamError(null);
+    retry.begin(same);
+  }, [retry]);
 
-  /** The stream plays (canplay): not yet known for how long. */
-  const notePlays = useCallback(() => {
-    const count = tries.current;
-    resetRecoveryState();
-    tries.current = count;
-    playsSince.current = Date.now();
-  }, [resetRecoveryState]);
+  /** The viewer's "Try again". */
+  const tryAgain = useCallback(() => {
+    deaf.current = false;
+    heldMessage.current = null;
+    setStreamError(null);
+    setReplaced(true);
+    willStartPaused(false);
+    retry.reset();
+    retry.begin(true);
+    setReloadTrigger((n) => n + 1);
+  }, [retry, setReplaced, willStartPaused]);
 
-  const onProviderChange = useCallback(
-    (provider: MediaProviderAdapter | null) => {
-      hlsInstanceRef.current = null;
-      if (provider && isHLSProvider(provider)) {
-        provider.library = hlsLibraryUrl; // our own copy; vidstack's default is a CDN
-        provider.config = {
-          enableSoftwareAES: true,
-          enableWorker: true,
-          stretchShortVideoTrack: true,
-          manifestLoadingTimeOut: 30000, // 30s
-          manifestLoadingMaxRetry: 10,
-          manifestLoadingRetryDelay: 1000,
-          levelLoadingTimeOut: 30000, // 30s
-          levelLoadingMaxRetry: 10,
-          levelLoadingRetryDelay: 1000,
-          fragLoadingTimeOut: 30000, // 30s
-          fragLoadingMaxRetry: 10,
-          fragLoadingRetryDelay: 1000,
-        };
+  /** Play or pause, from whichever button or key. While the player is replaced it counts for the one that comes. */
+  const togglePlay = useCallback((remote: { togglePaused: () => void }) => {
+    if (!isReplacedNow.current) return remote.togglePaused();
+    if (!startsPausedNow.current) return willStartPaused(true);
+    willStartPaused(false);
+    // As on the TV apps: Play does not wait for the pause to end.
+    if (!deaf.current) tryAgain();
+  }, [tryAgain, willStartPaused]);
 
-        // Listen for hls.js instances and attach error listeners
-        (provider as any).onInstance?.((hlsInstance: any) => {
-          hlsInstanceRef.current = hlsInstance;
-          if (!hlsInstance) return;
-          mediaErrorRecoveryAttempted.current = false;
-          hlsInstance.on('hlsError', (_event: any, data: any) => {
-            // Non-fatal errors (a single dropped fragment, a level load
-            // hiccup, etc.) are already being retried internally by hls.js
-            // per the fragLoadingMaxRetry/levelLoadingMaxRetry config above —
-            // acting on them here (tearing down the whole player) just races
-            // hls.js's own recovery and is what caused the "reconnecting" loop
-            // even while segments were loading fine (VLC, hitting the same
-            // proxy URL, never sees this because it has no such layer).
-            if (!data.fatal) return;
+  /** The picture stands still: what is loaded is used up. */
+  const handleWaiting = useCallback(() => {
+    if (heldMessage.current) {
+      setStreamError(heldMessage.current);
+      heldMessage.current = null;
+    } else retry.waits();
+  }, [retry]);
 
-            const status = data.response?.code ?? data.response?.status;
-            if (status === 401 || status === 403) {
-              void refusedRef.current(status);
-              return;
-            }
+  // Back on the page (sleep, another app): tries made before say nothing about now.
+  const failedRef = useRef(false);
+  failedRef.current = streamError !== null;
+  useEffect(() => onPageReturn(() => {
+    retry.reset();
+    if (failedRef.current) tryAgain();
+  }), [retry, tryAgain]);
 
-            const isNetwork404 =
-              data.response?.status === 404 ||
-              data.response?.code === 404 ||
-              data.details?.includes('404') ||
-              data.reason?.includes('404');
+  const askAgain = useRef<() => Promise<void>>(async () => {});
+  /** A new link for what plays, a film from its position. False: there is none. */
+  const askAnew = useCallback(async (): Promise<boolean> => {
+    const mine = streamUrl;
+    deaf.current = true;
+    askingFor.current = { itemId: itemRef.current };
+    // What is loaded plays on meanwhile.
+    if (!isPlaying()) {
+      setReplaced(true);
+      setRecovering(PLAYER.reauthorizing);
+    }
+    const position = contentType === 'tv' ? undefined : away.current?.at ?? (Number(playerRef.current?.currentTime) || undefined);
+    const renewed = (await onLinkRefused?.(position)) ?? false;
+    // Closed, or something else plays.
+    if (current.current !== mine) return true;
+    if (renewed === true) {
+      // From where the picture is by now.
+      if (!isReplacedNow.current) setReplaced(true);
+      return true;
+    }
+    if (renewed === 'away') {
+      // The server is not there (a restart, the network): it may be in a moment.
+      retry.failed(PLAYER_ERRORS.network, { inPlace: () => void askAgain.current(), isHeld: isPlaying() });
+      return true;
+    }
+    deaf.current = false;
+    askingFor.current = null;
+    setRecovering(null);
+    return false;
+  }, [contentType, isPlaying, onLinkRefused, playerRef, retry, setReplaced, streamUrl]);
+  askAgain.current = async () => {
+    if (!(await askAnew())) giveUp.current(wordsFor(contentType, 401));
+  };
 
-            if (isNetwork404) {
-              if (contentType === 'tv') {
-                setStreamError(PLAYER_ERRORS.channelUnavailable);
-                setIsRecovering(false);
-              }
-              return;
-            }
+  /** The stream failed. 401, 403: a new link, once. */
+  const failed = useCallback(async (status?: number, inPlace?: () => void, message?: string): Promise<void> => {
+    if (status === 401 || status === 403) {
+      if (!retry.mayAskAnew() || !(await askAnew())) giveUp.current(wordsFor(contentType, status));
+      return;
+    }
+    if (status === 429) toast.info(PLAYER_ERRORS.rateLimited, { toastId: 'stream-rate-limited' });
+    retry.failed(message ?? wordsFor(contentType, status), { status, inPlace, isHeld: !!inPlace && isPlaying() });
+  }, [askAnew, contentType, isPlaying, retry]);
+  // hls.js keeps the listener it got at its start.
+  const failedNow = useRef(failed);
+  failedNow.current = failed;
 
-            // For other fatal errors, try hls.js's own in-place recovery
-            // (recommended by hls.js docs) before falling back to the
-            // destructive full-player remount in handleError — that remount
-            // re-fetches the manifest as a brand-new session (new server
-            // token) and is visibly disruptive, so it should be the last
-            // resort, not the first response to a fatal error.
-            if (data.type === 'networkError') {
-              try {
-                hlsInstance.startLoad();
-                return;
-              } catch (e) {
-                console.error('[VideoPlayer] startLoad() failed, falling back to remount', e);
-              }
-            } else if (data.type === 'mediaError' && !mediaErrorRecoveryAttempted.current) {
-              mediaErrorRecoveryAttempted.current = true;
-              try {
-                hlsInstance.recoverMediaError();
-                return;
-              } catch (e) {
-                console.error('[VideoPlayer] recoverMediaError() failed, falling back to remount', e);
-              }
-            }
-          });
-        });
-      }
-    },
-    [contentType]
-  );
-
-  const handleError = useCallback(
-    async (event: any) => {
-      if (isRetrying.current || renewing.current) return;
-      const error = event?.detail || event?.error || playerRef.current?.error || playerRef.current?.state?.error;
-
-      // The HTTP status the failure names, for the words the TV app uses for them.
-      const words = errorWords(error);
-      const named = /\b(401|403|429)\b/.exec(words);
-      lastStatus.current = named ? Number(named[1]) : lastStatus.current;
-      if (lastStatus.current === 429) toast.info(PLAYER_ERRORS.rateLimited, { toastId: 'stream-rate-limited' });
-      if (named && named[1] !== '429') return refused(Number(named[1]));
-
-      // The browser's own player (iOS, films) names no status: a link that fails may have been
-      // refused, so a new one is tried once. Not when the picture cannot be decoded (3).
-      if (!hlsInstanceRef.current && error?.code !== 3 && !/\b(404|429|5\d\d)\b/.test(words) && (await renew())) return;
-
-      let is404 = false;
-      if (
-        error?.code === 4 ||
-        words.includes('404')
-      ) {
-        is404 = true;
-      }
-
-      // vidstack's HLS provider only auto-recovers fatal *media* errors
-      // (it calls hls.recoverMediaError() itself); fatal *network* errors go
-      // straight to this handler with no attempt at recovery. hls.js's own
-      // docs recommend hls.startLoad() as the cheap, in-place fix for those —
-      // try it once before falling back to a full player remount, which tears
-      // down and re-fetches everything as a brand-new session (visible
-      // freeze, new server-side token) for what's often just a momentary
-      // network blip that a live stream naturally recovers from on retry.
-      if (!is404 && contentType === 'tv' && !mediaErrorRecoveryAttempted.current && hlsInstanceRef.current) {
-        mediaErrorRecoveryAttempted.current = true;
-        try {
-          hlsInstanceRef.current.startLoad();
-          return;
-        } catch (e) {
-          console.error('[VideoPlayer] startLoad() recovery failed, continuing to remount path', e);
-        }
-      }
-
-      // Check stream URL status directly if we suspect a network/resource error
-      if (!is404 && streamUrl && contentType === 'tv') {
-        try {
-          // Perform a fast HEAD request to check URL status
-          const response = await fetch(streamUrl, { method: 'HEAD' });
-          if (response.status === 401 || response.status === 403) return refused(response.status);
-          if (response.status === 404) {
-            is404 = true;
-          }
-        } catch {
-          // Try with GET and a short timeout
-          // Not AbortSignal.timeout(): Chrome 103, Safari 16.
-          const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), 2000);
-          try {
-            const response = await fetch(streamUrl, { signal: controller.signal });
-            if (response.status === 401 || response.status === 403) return refused(response.status);
-            if (response.status === 404) {
-              is404 = true;
-            }
-          } catch (err) {
-            console.error('[VideoPlayer] Fetch check for 404 failed:', err);
-          } finally {
-            clearTimeout(timer);
-          }
-        }
-      }
-
-      if (is404) {
-        if (contentType === 'tv') {
-          setStreamError(PLAYER_ERRORS.channelUnavailable);
-          setIsRecovering(false);
+  const onProviderChange = useCallback((provider: MediaProviderAdapter | null) => {
+    hlsInstanceRef.current = null;
+    if (!provider || !isHLSProvider(provider)) return;
+    provider.library = hlsLibraryUrl; // our own copy; vidstack's default is a CDN
+    provider.config = {
+      enableSoftwareAES: true,
+      enableWorker: true,
+      stretchShortVideoTrack: true,
+      manifestLoadingTimeOut: 30000,
+      levelLoadingTimeOut: 30000,
+      fragLoadingTimeOut: 30000,
+      // A hiccup is hls.js' own business (after 1, 2, 4 s): without a retry it skips a live part and leaves the
+      // quality that was chosen. What lasts longer comes here, and utils/streamTries.ts says when to go on.
+      manifestLoadingMaxRetry: 0,
+      levelLoadingMaxRetry: 3,
+      levelLoadingRetryDelay: 1000,
+      fragLoadingMaxRetry: 3,
+      fragLoadingRetryDelay: 1000,
+    };
+    (provider as any).onInstance?.((hls: any) => {
+      hlsInstanceRef.current = hls;
+      hls?.on('hlsError', (_event: any, data: any) => {
+        // What is not fatal hls.js settles itself (another quality, a gap).
+        if (!data.fatal || deaf.current) return;
+        if (data.type === 'mediaError') {
+          // vidstack has just called recoverMediaError(), and does so each time without a pause. That is all it
+          // takes for one now and then.
+          const now = Date.now();
+          const isRare = now - mediaErrorAt.current >= MEDIA_ERROR_MS;
+          mediaErrorAt.current = now;
+          if (isRare) return;
+          // Soon again: hls.js is silenced until the player is built anew.
+          setReplaced(true);
+          retry.failed(PLAYER_ERRORS.network);
+          hls.stopLoad();
+          hls.detachMedia();
           return;
         }
-      }
+        const status = Number(data.response?.code ?? data.response?.status) || undefined;
+        // Not without its first playlist, nor from a live part that is gone once the picture stands still.
+        const isGone = status === 404 && contentType === 'tv' && !isPlaying();
+        const canGoOn = data.type === 'networkError' && hls.levels?.length > 0 && !isGone;
+        void failedNow.current(status, canGoOn ? () => hls.startLoad() : undefined);
+      });
+    });
+  }, [contentType, isPlaying, retry, setReplaced]);
 
-      if (
-        error?.code === 4 ||
-        words.includes('500')
-      ) {
-        toast.error(words.includes('500') ? PLAYER_ERRORS.providerFailed(500) : PLAYER_ERRORS.titleUnavailable);
-        return;
-      }
+  /** The player's own error: a film, iOS, or hls.js' file that did not load. */
+  const handleError = useCallback(async (event: any) => {
+    const error = event?.detail || event?.error || playerRef.current?.error || playerRef.current?.state?.error;
+    // A fatal hls.js error comes here too (code 1); its own listener knows more about it.
+    if (deaf.current || (hlsInstanceRef.current && error?.code === 1)) return;
+    const status = Number(/\b(401|403|404|429|5\d\d)\b/.exec(errorWords(error))?.[1]) || undefined;
+    if (status || hlsInstanceRef.current || error?.code === 3) return failed(status);
+    // The browser's own player names no status: the link may have been refused, so a new one is tried, once.
+    if (retry.mayAskAnew() && (await askAnew())) return;
+    // One that never began (4) is not there, or in a format this browser cannot play.
+    await failed(undefined, undefined, error?.code === 4 && !hasOpened.current ? wordsFor(contentType, 404) : undefined);
+  }, [askAnew, contentType, failed, playerRef, retry]);
 
-      if (playsSince.current !== null && Date.now() - playsSince.current >= STEADY_MS) tries.current = 0;
-      playsSince.current = null;
-      const tried = tries.current;
-      if (tried < 10) {
-        tries.current = tried + 1;
-        isRetrying.current = true;
-        setIsRecovering(true);
-        clearTimeout(retryTimer.current);
-        retryTimer.current = setTimeout(
-          () => {
-            setRetryCount(tried + 1);
-            setReloadTrigger((prev) => prev + 1);
-            setIsRecovering(false);
-            // A remount (reloadTrigger) doesn't change streamUrl, so the
-            // resetRecoveryState effect keyed on [streamUrl, rawStreamUrl]
-            // never refires here — without this, if the freshly remounted
-            // player fails again, handleError's isRetrying.current guard at
-            // the top would silently swallow every subsequent error forever,
-            // breaking the exponential-backoff retry chain after exactly one
-            // attempt.
-            isRetrying.current = false;
-          },
-          Math.min(1000 * Math.pow(2, tried), 5000)
-        );
-      } else {
-        const status = lastStatus.current;
-        toast.error(status === 401 || status === 403 ? PLAYER_ERRORS.authExpired(status) : PLAYER_ERRORS.network);
-        setIsRecovering(false);
-      }
-    },
-    [contentType, streamUrl, playerRef, refused, renew]
-  );
+  /** Live TV ended by itself. */
+  const handleLiveEnded = useCallback(() => {
+    if (!deaf.current) retry.failed(PLAYER_ERRORS.keepsStopping, { stopped: true });
+  }, [retry]);
 
   return {
-    retryCount,
     reloadTrigger,
-    isRecovering,
-    streamError,
-    setStreamError,
-    setRetryCount,
     setReloadTrigger,
+    recovering,
+    startsPaused,
+    isReplaced,
+    away,
+    takePlace,
+    togglePlay,
+    handleWaiting,
+    streamError,
+    tryAgain,
     resetRecoveryState,
-    notePlays,
+    retry,
     onProviderChange,
     handleError,
+    handleLiveEnded,
   };
 }

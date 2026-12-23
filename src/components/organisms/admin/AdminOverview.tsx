@@ -22,6 +22,12 @@ function uptime(seconds: number): string {
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
+/** Notices about the provider, and those about stored data: what older servers say apart is the same matter then. */
+const OF_PROVIDER = ['subscription', 'account', 'profile', 'provider'];
+const OF_DATA: Record<string, string[]> = { backup: ['backup', 'database'], integrity: ['database'] };
+/** The provider notes that say no more than a notice does (the server's providerNotes). */
+const SAME_AS_NOTICE = /^(Nobody |Signing in to the provider |The playlist is tried again )/;
+
 /**
  * Admin front page, calm by default: one health line, a "Needs you" list that only appears
  * when something needs the admin, who is watching now, and one line of today's numbers.
@@ -49,19 +55,29 @@ const AdminOverview: React.FC<{ onOpen: (t: AdminTarget) => void }> = ({ onOpen 
   }
 
   const n = data.needs;
-  const needs: { text: string; target: AdminTarget; urgent?: boolean }[] = [];
-  if (n.iptvOffline) needs.push({ text: 'IPTV provider is not answering', target: { section: 'iptv', page: 'provider' }, urgent: true });
-  for (const text of n.providerNotes ?? []) needs.push({ text, target: { section: 'iptv', page: 'provider' }, urgent: true });
+  const notices = n.notices ?? [];
+  const has = (ids: string[]) => notices.some((x) => ids.includes(x.id));
+  const isProviderSaid = has(OF_PROVIDER);
+  const providerNotes = (n.providerNotes ?? []).filter((text) => !(isProviderSaid && SAME_AS_NOTICE.test(text)));
+  const failedJobs = n.failedJobs.filter((j) => !has(OF_DATA[j.name] ?? []));
+  const needs: { text: string; toDo?: string; target: AdminTarget; urgent?: boolean }[] = notices.map((x) => ({
+    text: `${x.what} (since ${new Date(x.since).toLocaleDateString()})`,
+    toDo: x.toDo,
+    target: OF_PROVIDER.includes(x.id) ? { section: 'iptv', page: 'provider' } : { section: 'server', page: 'settings' },
+    urgent: true,
+  }));
+  if (n.iptvOffline && !isProviderSaid) needs.push({ text: 'IPTV provider is not answering', target: { section: 'iptv', page: 'provider' }, urgent: true });
+  for (const text of providerNotes) needs.push({ text, target: { section: 'iptv', page: 'provider' }, urgent: true });
   if (n.pendingUsers) needs.push({ text: `${plural(n.pendingUsers, 'user')} waiting for approval`, target: { section: 'people', page: 'users' } });
   if (n.brokenStreams) needs.push({ text: `${plural(n.brokenStreams, 'broken stream')}`, target: { section: 'iptv', page: 'broken' } });
   if (n.securityAlerts) needs.push({ text: `${plural(n.securityAlerts, 'security alert')} today`, target: { section: 'server', page: 'security' }, urgent: true });
-  for (const j of n.failedJobs) needs.push({ text: `${j.label} failed`, target: { section: 'server', page: 'settings' } });
+  for (const j of failedJobs) needs.push({ text: `${j.label} failed`, target: { section: 'server', page: 'settings' } });
   if (n.catalogDifferences) needs.push({ text: `${plural(n.catalogDifferences, 'answer')} from the in-memory catalog differed from the database (see the server log)`, target: { section: 'server', page: 'settings' }, urgent: false });
   if (n.dataIssues) needs.push({ text: `${plural(n.dataIssues, 'stored-data problem')} the nightly check could not repair`, target: { section: 'server', page: 'settings' }, urgent: true });
   if (n.missingLocal) needs.push({ text: `${plural(n.missingLocal, 'local title')} missing from the NAS`, target: { section: 'content', page: 'libraries' } });
   if (n.unmatchedLocal) needs.push({ text: `${plural(n.unmatchedLocal, 'local title')} not matched`, target: { section: 'content', page: 'libraries' } });
 
-  const allGood = !n.iptvOffline && !n.providerNotes?.length && n.securityAlerts === 0 && n.failedJobs.length === 0 && !n.dataIssues && !n.catalogDifferences;
+  const allGood = !notices.length && !n.iptvOffline && !n.providerNotes?.length && n.securityAlerts === 0 && n.failedJobs.length === 0 && !n.dataIssues && !n.catalogDifferences;
   const t = data.today;
   const today = [
     t.activeUsers ? plural(t.activeUsers, 'person', 'people') + ' active' : null,
@@ -108,7 +124,10 @@ const AdminOverview: React.FC<{ onOpen: (t: AdminTarget) => void }> = ({ onOpen 
                   className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm text-fg-soft transition-colors hover:bg-interaction focus:bg-interaction focus:outline-hidden"
                 >
                   <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${x.urgent ? 'bg-red-400' : 'bg-amber-400'}`} />
-                  <span className="flex-1">{x.text}</span>
+                  <span className="flex-1">
+                    {x.text}
+                    {x.toDo && <span className="mt-0.5 block text-xs text-fg-subtle">{x.toDo}</span>}
+                  </span>
                   <ChevronRight size={16} className="text-fg-subtle" />
                 </button>
               </li>

@@ -12,7 +12,7 @@ export function useTouchGestures(
   speedBannerRef: RefObject<HTMLDivElement | null>,
   remote: ReturnType<typeof useMediaRemote>
 ) {
-  const { playerRef, controlsVisible, setControlsVisible, handleSkipButtonClick } =
+  const { playerRef, controlsVisible, setControlsVisible, handleSkipButtonClick, togglePlay } =
     useVideoContext();
 
   const lastTouchTime = useRef(0);
@@ -112,13 +112,7 @@ export function useTouchGestures(
           }
           singleTapTimeoutRef.current = setTimeout(() => {
             if (ratio >= 0.3 && ratio <= 0.7) {
-              if (player) {
-                if (player.paused) {
-                  player.play().catch(() => {});
-                } else {
-                  player.pause();
-                }
-              }
+              togglePlay(remote);
             } else {
               // Single tap on sides toggles controls visibility
               setControlsVisible(!controlsVisible);

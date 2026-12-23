@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import {
   Controls,
-  PlayButton,
   TimeSlider,
   Time,
   FullscreenButton,
+  useMediaRemote,
   useMediaState,
 } from '@vidstack/react';
 import {
@@ -61,7 +61,8 @@ const IconButton: React.FC<{
 const ICON = 'h-5 w-5 md:h-6 md:w-6';
 
 export const VODControls = React.memo(() => {
-  const isPaused = useMediaState('paused');
+  const remote = useMediaRemote();
+  const paused = useMediaState('paused');
   const isFullscreen = useMediaState('fullscreen');
   const [isDragging, setIsDragging] = useState(false);
   const [dragTime, setDragTime] = useState(0);
@@ -72,6 +73,9 @@ export const VODControls = React.memo(() => {
     item,
     seriesItem,
     fitMode,
+    isReplaced,
+    startsPaused,
+    togglePlay,
     isTizen,
     isReceiver,
     cycleFitMode: onCycleFitMode,
@@ -90,6 +94,7 @@ export const VODControls = React.memo(() => {
     playNextEpisode,
     playPrevEpisode,
   } = useVideoContext();
+  const isPaused = isReplaced ? startsPaused : paused;
 
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
 
@@ -136,7 +141,9 @@ export const VODControls = React.memo(() => {
         {/* The buttons, above the bar (Netflix / the TV app). */}
         <div className="vod-controls-buttons-row flex items-end justify-between text-fg">
           <div className="flex items-end gap-1 md:gap-2">
-            <PlayButton
+            <button
+              type="button"
+              onClick={() => togglePlay(remote)}
               data-focusable="true"
               data-control="play-pause"
               aria-label={isPaused ? 'Play' : 'Pause'}
@@ -146,7 +153,7 @@ export const VODControls = React.memo(() => {
               <span className="pointer-events-none absolute bottom-full mb-2 whitespace-nowrap rounded-md ui-tip-label px-2 py-0.5 text-xs font-semibold opacity-0 transition-opacity group-hover/btn:opacity-100 group-focus-visible/btn:opacity-100">
                 {isPaused ? 'Play' : 'Pause'}
               </span>
-            </PlayButton>
+            </button>
             {hasEpisodes && (
               <IconButton label="Previous episode" className="step-control" onClick={playPrevEpisode}>
                 <SkipBack className={ICON} />

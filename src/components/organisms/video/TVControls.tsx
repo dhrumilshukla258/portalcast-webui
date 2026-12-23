@@ -61,6 +61,9 @@ export const TVControls = React.memo(() => {
     useProxy,
     setUseProxy,
     controlsVisible,
+    isReplaced,
+    startsPaused,
+    togglePlay,
   } = useVideoContext();
 
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
@@ -73,7 +76,8 @@ export const TVControls = React.memo(() => {
 
   // 2. Video-Specific State (From Vidstack Native Hooks)
   const remote = useMediaRemote(); // Used to send commands to the player
-  const isPaused = useMediaState('paused');
+  const paused = useMediaState('paused');
+  const isPaused = isReplaced ? startsPaused : paused;
   const isPlaying = !isPaused;
   const isFullscreen = useMediaState('fullscreen');
 
@@ -160,7 +164,7 @@ export const TVControls = React.memo(() => {
               data-control="play-pause"
               data-tip={isPaused ? 'Play' : 'Pause'}
               aria-label={isPaused ? 'Play' : 'Pause'}
-              onClick={() => (isPaused ? remote.play() : remote.pause())}
+              onClick={() => togglePlay(remote)}
               className="text-fg hover:text-accent"
             >
               {isPlaying ? (

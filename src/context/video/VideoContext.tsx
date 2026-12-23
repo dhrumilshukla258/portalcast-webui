@@ -163,18 +163,23 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
   }, [contentType]);
 
   const {
-    retryCount,
     reloadTrigger,
-    isRecovering,
-    streamError,
-    setStreamError,
-    setRetryCount,
     setReloadTrigger,
+    recovering,
+    startsPaused,
+    isReplaced,
+    away,
+    takePlace,
+    togglePlay,
+    handleWaiting,
+    streamError,
+    tryAgain,
     resetRecoveryState,
-    notePlays,
+    retry,
     onProviderChange,
     handleError,
-  } = useHlsRecovery(contentType, streamUrl, playerRef, onLinkRefused);
+    handleLiveEnded,
+  } = useHlsRecovery(contentType, streamUrl, itemId, playerRef, onLinkRefused);
 
   const {
     subtitles,
@@ -190,8 +195,8 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
     showNextEpisodeButton,
     setShowNextEpisodeButton,
     saveProgress,
-    handleTimeUpdate,
-    handleEnded,
+    handleTimeUpdate: trackProgress,
+    handleEnded: finishTitle,
     playNextEpisode,
     playPrevEpisode,
   } = useProgressTracking({
@@ -211,6 +216,14 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
     resetRecoveryState,
     positionChosen: initialPlaybackState?.currentTime !== undefined,
   });
+
+  const handleTimeUpdate = useCallback(() => {
+    if (playerRef.current?.state?.playing) retry.plays();
+    trackProgress();
+  }, [retry, trackProgress]);
+  // Live TV has no end, but a channel's past programme has.
+  const isEndless = contentType === 'tv' && !/[?&]end_time=/.test(streamUrl ?? '');
+  const handleEnded = isEndless ? handleLiveEnded : finishTitle;
 
   const { copied, handleCopyLink, handleDownload } = useDownloadActions({
     item,
@@ -254,7 +267,8 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
   const { seekOverlay, handleSkipButtonClick, seekBy, scrubHeld, scrubRelease } = useVideoSeek(
     playerRef,
     showControlsAndCursor,
-    setControlsVisible
+    setControlsVisible,
+    away
   );
 
   // --- Actions ---
@@ -291,14 +305,14 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
   const handleCanPlay = useCallback(() => {
     const player = playerRef.current;
     if (!player) return;
-    notePlays();
+    retry.opened();
 
     const savedVolume =
       initialPlaybackState?.volume ?? user?.preferences?.volume;
     const savedMuted = initialPlaybackState?.muted ?? user?.preferences?.muted;
     if (savedVolume !== undefined) player.volume = savedVolume;
     if (savedMuted !== undefined) player.muted = savedMuted;
-  }, [initialPlaybackState, notePlays, user]);
+  }, [initialPlaybackState, retry, user]);
 
   // Persist volume/mute changes per-user so they carry over to the next
   // title played, mirroring the videoFitMode preference sync below. Debounced
@@ -336,15 +350,12 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
     (newProxyState: boolean) => {
       saveProgress();
       setUseProxy(newProxyState);
+      retry.reset();
+      retry.begin(true);
       setReloadTrigger((prev) => prev + 1);
     },
-    [saveProgress, setReloadTrigger]
+    [saveProgress, retry, setReloadTrigger]
   );
-
-  useEffect(() => {
-    setStreamError(null);
-    setRetryCount(0);
-  }, [itemId, streamUrl, setStreamError, setRetryCount]);
 
   useEffect(() => {
     if (previewChannelInfo) showControlsAndCursor();
@@ -387,11 +398,17 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
       programProgress,
       liveTime,
       isFavorite,
-      retryCount,
       reloadTrigger,
-      isRecovering,
+      recovering,
+      startsPaused,
+      isReplaced,
+      takePlace,
+      togglePlay,
+      handleWaiting,
       isTizen,
       streamError,
+      tryAgain,
+      retry,
 
       streamUrl,
       rawStreamUrl,
@@ -479,11 +496,17 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
       programProgress,
       liveTime,
       isFavorite,
-      retryCount,
       reloadTrigger,
-      isRecovering,
+      recovering,
+      startsPaused,
+      isReplaced,
+      takePlace,
+      togglePlay,
+      handleWaiting,
       isTizen,
       streamError,
+      tryAgain,
+      retry,
       streamUrl,
       rawStreamUrl,
       itemId,
