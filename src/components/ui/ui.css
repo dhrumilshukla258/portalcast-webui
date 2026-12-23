@@ -519,17 +519,19 @@ html:is([data-theme='minimal'], [data-theme='console']) .pc-glass-header-host {
 html:is([data-theme='minimal'], [data-theme='console']) .pc-glass-header-host > main {
   padding-top: var(--chrome-top);
 }
-/* Flat, not nested: `&` under a selector list becomes :is() that Chrome 68 cannot read
+/* [id='...'], not #...: one ID selector in this file or a theme's doubles the :not(#\#) the layer
+   flattening (postcss.config.mjs) writes behind every selector (tests/legacyCss.test.mjs).
+   Flat, not nested: `&` under a selector list becomes :is() that Chrome 68 cannot read
    (scripts/old-browser-css-check.mjs). */
-html:is([data-theme='minimal'], [data-theme='console']) :where(.app-bg main) :is(#app-content-scroll, .tv-page) {
+html:is([data-theme='minimal'], [data-theme='console']) :where(.app-bg main) :is([id='app-content-scroll'], .tv-page) {
   margin-top: calc(-1 * var(--chrome-top));
   height: calc(100% + var(--chrome-top));
 }
-html:is([data-theme='minimal'], [data-theme='console']) :where(.app-bg main) :is(#app-content-scroll, .tv-page)::before,
-html:is([data-theme='minimal'], [data-theme='console']) :where(.app-bg main) :is(#app-content-scroll, .tv-page)::after { content: ''; display: block; }
-html:is([data-theme='minimal'], [data-theme='console']) :where(.app-bg main) :is(#app-content-scroll, .tv-page)::before { height: var(--chrome-top); }
-html:is([data-theme='minimal'], [data-theme='console']) :where(.app-bg main) :is(#app-content-scroll, .tv-page)::after { height: var(--chrome-bottom); }
-html:is([data-theme='minimal'], [data-theme='console']) :where(.app-bg main) :is(#app-content-scroll, .tv-page) > .sticky.top-0 { top: var(--chrome-top); }
+html:is([data-theme='minimal'], [data-theme='console']) :where(.app-bg main) :is([id='app-content-scroll'], .tv-page)::before,
+html:is([data-theme='minimal'], [data-theme='console']) :where(.app-bg main) :is([id='app-content-scroll'], .tv-page)::after { content: ''; display: block; }
+html:is([data-theme='minimal'], [data-theme='console']) :where(.app-bg main) :is([id='app-content-scroll'], .tv-page)::before { height: var(--chrome-top); }
+html:is([data-theme='minimal'], [data-theme='console']) :where(.app-bg main) :is([id='app-content-scroll'], .tv-page)::after { height: var(--chrome-bottom); }
+html:is([data-theme='minimal'], [data-theme='console']) :where(.app-bg main) :is([id='app-content-scroll'], .tv-page) > .sticky.top-0 { top: var(--chrome-top); }
 
 /* A small target over the middle of the artwork leaves the rest of the edge poster clickable. */
 html:is([data-theme='minimal'], [data-theme='console']) .row-step {

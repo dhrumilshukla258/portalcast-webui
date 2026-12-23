@@ -7,13 +7,16 @@ import TitleActionButton from '@/components/ui/TitleActionButton';
 import { runtimeText } from '@/utils/episodeInfo';
 import { useParallax } from '@/hooks/useParallax';
 import { useAuth } from '@/context/AuthContext';
-import EditImagesDialog from '@/components/organisms/admin/EditImagesDialog';
-import { PortalFixMatch } from '@/components/organisms/admin/FixMatchDialog';
-import MergeTitleDialog from '@/components/organisms/admin/MergeTitleDialog';
 import type { MediaItem } from '@/types';
 import { URL_PATHS } from '@/api/config';
 import { MoreLikeThis, MyListButton, VersionsButton } from '@/components/molecules/TitleExtras';
 import { CAST } from '@/copy';
+import { lazyImport } from '@/utils/staleBuild';
+
+// An admin's tools, fetched when one is opened.
+const PortalFixMatch = React.lazy(lazyImport(() => import('@/components/organisms/admin/FixMatchDialog').then((m) => ({ default: m.PortalFixMatch }))));
+const MergeTitleDialog = React.lazy(lazyImport(() => import('@/components/organisms/admin/MergeTitleDialog')));
+const EditImagesDialog = React.lazy(lazyImport(() => import('@/components/organisms/admin/EditImagesDialog')));
 
 interface MediaInfoHeaderProps {
   item: MediaItem;
@@ -401,6 +404,7 @@ export const MediaInfoHeader: React.FC<MediaInfoHeaderProps> = ({
         </div>
       </div>
 
+      <React.Suspense fallback={null}>
       {fixingMatch && (
         <PortalFixMatch
           contentId={detailsKey}
@@ -425,6 +429,7 @@ export const MediaInfoHeader: React.FC<MediaInfoHeaderProps> = ({
           onChanged={() => void getTitleDetails({ id: detailsKey }).then(setDetails)}
         />
       )}
+      </React.Suspense>
 
       {showTrailer && trailerKey && (
         <div className="mx-auto mt-6 aspect-video w-full max-w-6xl overflow-hidden bg-black sm:rounded-xl">

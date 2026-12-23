@@ -101,12 +101,14 @@ const GROUPS = [{ id: 'g1', title: 'General' }, { id: 'g2', title: 'Sports and n
  * is taken (others get 401 until a refresh); versioned: answers carry the catalog version the app
  * watches (X-Catalog-Version: <start>.<n>, with a Date). The test reads the logs.
  * linkDown: that many film links answer 503 first (a proxy whose server is away); profile: the provider
- * profile (each has a title of its own on Home); homeDown: Home answers 503; *Delay: that answer takes so long.
+ * profile (each has a title of its own on Home); homeDown: Home answers 503; *Delay: that answer takes so long;
+ * files: the app's own files asked for; goneFile(path): that one answers 404; slowFile (a pattern) waits for slowUntil.
  */
 export const serverOf = (ctx) => (ctx.srv ||= {
   gen: 0, versioned: false, validToken: null, limitMedia: false, channelDelay: 0,
   live: [], proxy: [], movieLinks: 0, channelAsks: 0, refreshes: 0, progress: [],
   guideDown: false, guideEmpty: false, sockets: 0, linkDown: 0, linkDelay: 0, profile: 0, homeDown: false, homeAsks: 0, profileDelay: 0, profileAsks: 0, saveDelay: 0, saved: [], longPages: 0,
+  files: [], goneFile: null, slowFile: null, slowUntil: null,
 });
 export const restartServer = (ctx) => { serverOf(ctx).gen += 1; };
 
@@ -146,6 +148,7 @@ function api(method, p, q, body, ctx) {
   if (get && p === '/v2/health/iptv') return json({ iptv: 'online' });
   if (get && p === '/auth/setup/status') return json({ needsSetup: false, minPasswordLength: 8 });
   if (method === 'POST' && p === '/auth/refresh') { S.refreshes += 1; return json({ accessToken: FAKE_TOKEN_2, refreshToken: FAKE_TOKEN_2 }); }
+  if (method === 'POST' && p === '/auth/login') return json({ accessToken: FAKE_TOKEN, refreshToken: FAKE_TOKEN, user: USER });
   if (method === 'POST' && p === '/auth/device/code') return json({ deviceCode: 'dev-demo', userCode: DEVICE_CODE, verificationUrl: `${ORIGIN}/#/verify`, expiresIn: 600 });
   if (method === 'POST' && p === '/auth/device/poll') return json({ status: 'pending' });
   // The viewer

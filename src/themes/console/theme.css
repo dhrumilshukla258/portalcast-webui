@@ -169,7 +169,7 @@ html[data-theme='console'] nav.ui-glass button[aria-current='page'] {
   color: var(--color-focus);
   background: radial-gradient(ellipse at 50% 0, rgb(84 154 255 / .16), transparent 70%);
 }
-html[data-theme='console'] #app-content-scroll { padding-inline: var(--console-pad); }
+html[data-theme='console'] [id='app-content-scroll'] { padding-inline: var(--console-pad); }
 html[data-theme='console'] .content-transition, html[data-theme='console'] .row-content-fade-in { animation: none; }
 html[data-theme='console'] [data-tv-section] > h2 { font-weight: 550; letter-spacing: -.025em; color: var(--color-fg); }
 

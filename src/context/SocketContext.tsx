@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { io, Socket } from 'socket.io-client';
+import type { Socket } from 'socket.io-client';
 import { v4 as uuidv4 } from 'uuid';
 import { URL_PATHS } from '@/api/config';
 import { webPlatformAdapter } from '@/api/platform';
 import { isTvApp } from '@/utils/helpers';
 import { profileChanged } from '@/utils/profileChanged';
-import { SocketContext } from '@/context/useSocket';
+import { askUntilThere } from '@/utils/staleBuild';
+import { LiveSocketContext, SocketContext } from '@/context/useSocket';
+import type { OpenSocket } from '@/context/socketClient';
 import type { Device } from '@/context/SocketContextTypes';
 import { useAuth } from '@/context/AuthContext';
 
@@ -44,67 +46,78 @@ export const SocketProvider: React.FC<{ children: ReactNode }> = ({
     }
     const currentDeviceId = deviceId;
  
-    const newSocket = io(getSocketUrl(), {
-      transports: ['polling', 'websocket'],
-      reconnection: true,
-    });
-
-    const handleListUpdate = (data: unknown) => {
-      const list = (
-        Array.isArray(data)
-          ? data
-          : (data as Record<string, unknown>).receivers || []
-      ) as Device[];
-      const filtered = list.filter((r: Device) => r.id !== currentDeviceId);
-      setReceivers(filtered);
-    };
-
-    const handleActiveDevicesUpdate = (data: unknown) => {
-      const list = (Array.isArray(data) ? data : []) as Device[];
-      setActiveDevices(list);
-    };
-
-    newSocket.on('connect', () => {
-      setIsConnected(true);
-      
-      const displayName = isReceiver ? 'TV' : 'Controller';
-      const deviceName = `${displayName} (${currentDeviceId.substring(0, 4)})`;
-      newSocket.emit('register', {
-        id: currentDeviceId,
-        name: deviceName,
-        type: isReceiver ? 'receiver' : 'controller',
-      });
-
-      newSocket.emit('get_receivers');
-      newSocket.emit('get_active_devices');
-    });
-
-    newSocket.on('receivers_updated', handleListUpdate);
-    newSocket.on('receivers_list', handleListUpdate);
-
-    newSocket.on('active_user_count', (count: number) => {
-      setActiveUserCount(count);
-    });
-
-    newSocket.on('active_devices_updated', handleActiveDevicesUpdate);
-    newSocket.on('active_devices_list', handleActiveDevicesUpdate);
-
     // What this page loaded with: the stored one is shared, another tab may have written it already.
     let currentHash = localStorage.getItem('config_hash');
-    newSocket.on('config_changed', (data: { hash: string }) => {
-      if (currentHash !== data.hash) {
-        currentHash = data.hash;
-        localStorage.setItem('config_hash', data.hash);
-        // Also the first one heard of: it is sent when something changed.
-        profileChanged();
-      }
+    let newSocket: Socket | null = null;
+    let stopped = false;
+    void askUntilThere(() => import('@/context/socketClient'), () => stopped).then((client) => {
+      if (client && !stopped) connect(client.openSocket);
     });
 
-    newSocket.on('disconnect', () => setIsConnected(false));
+    const connect = (openSocket: OpenSocket) => {
+      const opened = openSocket(getSocketUrl(), {
+        transports: ['polling', 'websocket'],
+        reconnection: true,
+      });
 
-    setSocket(newSocket);
+      const handleListUpdate = (data: unknown) => {
+        const list = (
+          Array.isArray(data)
+            ? data
+            : (data as Record<string, unknown>).receivers || []
+        ) as Device[];
+        const filtered = list.filter((r: Device) => r.id !== currentDeviceId);
+        setReceivers(filtered);
+      };
+
+      const handleActiveDevicesUpdate = (data: unknown) => {
+        const list = (Array.isArray(data) ? data : []) as Device[];
+        setActiveDevices(list);
+      };
+
+      opened.on('connect', () => {
+        setIsConnected(true);
+
+        const displayName = isReceiver ? 'TV' : 'Controller';
+        const deviceName = `${displayName} (${currentDeviceId.substring(0, 4)})`;
+        opened.emit('register', {
+          id: currentDeviceId,
+          name: deviceName,
+          type: isReceiver ? 'receiver' : 'controller',
+        });
+
+        opened.emit('get_receivers');
+        opened.emit('get_active_devices');
+      });
+
+      opened.on('receivers_updated', handleListUpdate);
+      opened.on('receivers_list', handleListUpdate);
+
+      opened.on('active_user_count', (count: number) => {
+        setActiveUserCount(count);
+      });
+
+      opened.on('active_devices_updated', handleActiveDevicesUpdate);
+      opened.on('active_devices_list', handleActiveDevicesUpdate);
+
+      opened.on('config_changed', (data: { hash: string }) => {
+        if (currentHash !== data.hash) {
+          currentHash = data.hash;
+          localStorage.setItem('config_hash', data.hash);
+          // Also the first one heard of: it is sent when something changed.
+          profileChanged();
+        }
+      });
+
+      opened.on('disconnect', () => setIsConnected(false));
+
+      setSocket(opened);
+      newSocket = opened;
+    };
 
     return () => {
+      stopped = true;
+      if (!newSocket) return;
       newSocket.off('receivers_updated');
       newSocket.off('receivers_list');
       newSocket.off('active_user_count');
@@ -210,9 +223,13 @@ export const SocketProvider: React.FC<{ children: ReactNode }> = ({
     [socket, isConnected, receivers, isReceiver, activeUserCount, activeDevices, castTo, refreshReceivers]
   );
 
+  const live = useMemo(() => ({ socket, isReceiver }), [socket, isReceiver]);
+
   return (
-    <SocketContext.Provider value={value}>
-      {children}
-    </SocketContext.Provider>
+    <LiveSocketContext.Provider value={live}>
+      <SocketContext.Provider value={value}>
+        {children}
+      </SocketContext.Provider>
+    </LiveSocketContext.Provider>
   );
 };

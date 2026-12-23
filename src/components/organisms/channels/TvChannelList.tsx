@@ -9,6 +9,7 @@ import { useResizableWidth } from '@/hooks/useResizableWidth';
 import { useChannelListNav } from '@/hooks/useChannelListNav';
 import { FAVORITES } from '@/copy';
 import { isTvApp } from '@/utils/helpers';
+import { onPageReturn } from '@/utils/pageReturn';
 
 export interface TvChannelListRef {
   handleKeyDown: (e: KeyboardEvent) => void;
@@ -55,6 +56,8 @@ const TvChannelList = forwardRef<TvChannelListRef, TvChannelListProps>(
     const [now, setNow] = useState(() => Date.now());
     // A new guide window starts from the current time.
     useEffect(() => setNow(Date.now()), [epgData]);
+    // Timers and the progress bars stand still while a computer sleeps.
+    useEffect(() => onPageReturn(() => setNow(Date.now())), []);
     // What's On (WhatsOn.tsx): the first view of Live TV, above the categories. Not in the
     // player's channel panel, and only with a guide to build it from.
     const canWhatsOn = !isOverlay && hasGuide;

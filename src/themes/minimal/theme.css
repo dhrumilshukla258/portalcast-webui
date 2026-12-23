@@ -361,7 +361,7 @@ html[data-theme='minimal'] h2 {
   letter-spacing: -0.015em;
 }
 
-html[data-theme='minimal'] :is(#app-content-scroll, .tv-page) > .sticky.top-0 {
+html[data-theme='minimal'] :is([id='app-content-scroll'], .tv-page) > .sticky.top-0 {
   background-color: var(--ui-glass-bg);
   -webkit-backdrop-filter: var(--ui-glass-blur);
   backdrop-filter: var(--ui-glass-blur);

@@ -93,14 +93,14 @@ const TvChannelListCard: React.FC<TvChannelListCardProps> = React.memo(({ item, 
 /**
  * A programme's progress bar that moves by itself: one CSS animation from the programme's
  * start to its stop (scaleX, so the GPU does it), started part-way through with a negative
- * delay. Keyed on the programme so a new one starts over.
+ * delay. Keyed on both: a new delay on a running animation would add to the time it has run.
  */
 export function GuideProgress({ start, stop, className = 'bg-white/60' }: { start: number; stop: number; className?: string }) {
   const duration = Math.max(1, stop - start);
   const elapsed = Math.min(duration, Math.max(0, Date.now() - start));
   return (
     <span
-      key={start}
+      key={`${start}-${elapsed}`}
       className={`ui-guide-progress block h-full ${className}`}
       style={{ '--guide-dur': `${duration}ms`, animationDelay: `-${elapsed}ms` } as React.CSSProperties}
     />

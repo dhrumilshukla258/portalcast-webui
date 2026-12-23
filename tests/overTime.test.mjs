@@ -286,3 +286,109 @@ test('a new version waits while a film is paused', async (t) => {
   t.mock.timers.tick(30_000);
   assert.equal(page.location.reloads, 1);
 });
+
+test('a screen fetched ahead is there in its first render, without the fallback', async () => {
+  const { createElement, Suspense } = await import('react');
+  const { renderToString } = await import('react-dom/server');
+  const { lazyPart } = await import('../src/utils/lazyPart.ts');
+  const draw = (Part) => renderToString(createElement(Suspense, { fallback: 'waiting' }, createElement(Part)));
+  let loads = 0;
+  const make = () => lazyPart(async () => { loads += 1; return { default: () => 'the screen' }; });
+  assert.match(draw(make().Part), /waiting/);
+  const warmed = make();
+  loads = 0;
+  await warmed.warm();
+  await warmed.warm();
+  assert.match(draw(warmed.Part), /the screen/);
+  assert.equal(loads, 1);
+});
+
+/** staleBuild.ts anew (it reloads a page once), on a page with these videos. */
+let copies = 0;
+const freshStaleBuild = async (videos = []) => {
+  const document = Object.assign(new EventTarget(), { hidden: false, activeElement: null, querySelector: () => videos[0] ?? null, querySelectorAll: () => videos });
+  Object.defineProperty(globalThis, 'document', { value: document, configurable: true });
+  page.location.href = 'http://portalcast.test/#/';
+  asked.length = 0;
+  globalThis.sessionStorage?.clear(); // when it reloaded last
+  copies += 1;
+  return import(`../src/utils/staleBuild.ts?copy=${copies}`);
+};
+const online = (value) => Object.defineProperty(globalThis, 'navigator', { value: { onLine: value }, configurable: true });
+const gone = async () => { throw new Error('Failed to fetch dynamically imported module: /assets/SearchView-old.js'); };
+/** The next look at whether the server is there. */
+const serverSays = async (status) => {
+  await settle();
+  const at = asked.findIndex((r) => r.method === 'HEAD');
+  assert.notEqual(at, -1, 'the server was not asked');
+  asked.splice(at, 1)[0].answer(null, status);
+  await settle();
+};
+
+test('a screen whose file is gone loads the new build; one fetched ahead reloads nothing', async () => {
+  online(true);
+  const { lazyImport, fetchAhead } = await freshStaleBuild();
+  const reloads = page.location.reloads;
+  assert.equal(await fetchAhead(gone), undefined);
+  assert.equal(page.location.reloads, reloads);
+  void lazyImport(gone)();
+  await serverSays(200);
+  assert.equal(page.location.reloads, reloads + 1);
+});
+
+test('no reload while the network or the server is away: the file is asked for again', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  online(false);
+  const { lazyImport } = await freshStaleBuild();
+  const reloads = page.location.reloads;
+  let there = false;
+  let tries = 0;
+  const got = lazyImport(async () => { tries += 1; return there ? 'the screen' : gone(); })();
+  await settle();
+  assert.equal(asked.length, 0);
+  online(true);
+  t.mock.timers.tick(2000);
+  await serverSays(503);
+  assert.equal(tries, 2);
+  assert.equal(page.location.reloads, reloads);
+  there = true;
+  t.mock.timers.tick(4000);
+  assert.equal(await got, 'the screen');
+  assert.equal(page.location.reloads, reloads);
+});
+
+test('the live connection of an older build: the page reloads by itself, not while the player is open', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  online(true);
+  const videos = [{ paused: false, readyState: 4 }];
+  const { askUntilThere } = await freshStaleBuild(videos);
+  const reloads = page.location.reloads;
+  void askUntilThere(gone, () => false);
+  await serverSays(200);
+  t.mock.timers.tick(2000);
+  await serverSays(200);
+  assert.equal(page.location.reloads, reloads);
+  videos.pop();
+  t.mock.timers.tick(30_000);
+  await settle();
+  assert.equal(page.location.reloads, reloads + 1);
+});
+
+test('back on the page: the same account keeps its object, a clock looks at the time again', async () => {
+  await freshStaleBuild();
+  const { keepIfSame, onPageReturn } = await import('../src/utils/pageReturn.ts');
+  const had = { id: 1, preferences: { theme: 'minimal' } };
+  assert.equal(keepIfSame(had, structuredClone(had)), had);
+  const changed = { id: 1, preferences: { theme: 'classic' } };
+  assert.equal(keepIfSame(had, changed), changed);
+  assert.equal(keepIfSame(null, had), had);
+  let looks = 0;
+  const stop = onPageReturn(() => { looks += 1; });
+  document.dispatchEvent(new Event('visibilitychange'));
+  document.hidden = true;
+  document.dispatchEvent(new Event('visibilitychange'));
+  stop();
+  document.hidden = false;
+  document.dispatchEvent(new Event('visibilitychange'));
+  assert.equal(looks, 1);
+});

@@ -46,7 +46,8 @@ On `play` it shows `Casting from <sender>...`, calls `playCastedMedia(media, str
 ## Key Files
 
 - `src/context/SocketContext.tsx`: connection lifecycle, register and re-register, `receivers`/`activeDevices`/`activeUserCount` state, `castTo`, `refreshReceivers`, user room.
-- `src/context/useSocket.ts`: `useSocket()` and the context definition.
+- `src/context/useSocket.ts`: `useSocket()` and the context definition; `LiveSocketContext` holds only the connection, for `useCastReceiver` (drawn by the whole app, so not with every device that comes or goes).
+- `src/context/socketClient.ts`: the socket.io client, a file of its own fetched after the first render; `socket` is null until then.
 - `src/context/SocketContextTypes.ts`: `Device`, `PlaybackInfo`, `SocketContextProps`.
 - `src/context/video/useCasting.ts`: sender-side `handleCast`.
 - `src/hooks/useCastReceiver.ts`: receiver-side listener and `castStateOf`.

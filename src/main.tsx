@@ -7,6 +7,7 @@ import SavedTheme from '@/themes/SavedTheme';
 // Catalog reads carry the server's answer version (cached for a year at that address).
 import '@/api/answerVersions';
 import App from '@/App';
+import { firstScreenReady } from '@/screens';
 import { SocketProvider } from '@/context/SocketContext.tsx';
 import { AuthProvider } from '@/context/AuthContext.tsx';
 import { HashRouter } from 'react-router-dom';
@@ -50,10 +51,10 @@ function IntroDone() {
 // The intro (index.html) holds the first render until its logo has stopped moving: drawing the
 // app on the main thread made the slide jump. No intro (reduced motion, Cast): at once.
 const introGate: Promise<void> = (window as unknown as { __pcIntroGate?: Promise<void> }).__pcIntroGate ?? Promise.resolve();
-// The saved theme's files, so the first frame is already in it; never more than 3 s (a slow
-// network draws Classic first and switches when they arrive).
-const themeGate = Promise.race([themeReady, new Promise<void>((r) => setTimeout(r, 3000))]);
-Promise.all([introGate, themeGate]).then(() => createRoot(document.getElementById('root')!).render(
+// The saved theme's files and the first screen's, so the first frame is already it; never more than
+// 3 s (a slow network draws Classic and a spinner first and switches when they arrive).
+const filesGate = Promise.race([Promise.all([themeReady, firstScreenReady]), new Promise<void>((r) => setTimeout(r, 3000))]);
+Promise.all([introGate, filesGate]).then(() => createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <IntroDone />
     <ErrorBoundary>

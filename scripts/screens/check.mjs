@@ -366,6 +366,12 @@ class Page {
         return void (await fulfill(r));
       }
       const s = request.method === 'GET' || request.method === 'HEAD' ? staticFile(this.run.dist, url.pathname) : null;
+      if (s && request.method === 'GET') {
+        const S = serverOf(this.ctx);
+        S.files.push(url.pathname);
+        if (S.goneFile?.(url.pathname)) return void (await fulfill({ status: 404, type: 'text/plain', body: 'gone' }));
+        if (S.slowFile?.test(url.pathname)) await S.slowUntil;
+      }
       if (s) return void (await fulfill(s));
       const isPage = request.method === 'GET' && !path.extname(url.pathname) && !url.pathname.startsWith('/api/');
       if (isPage) return void (await fulfill(staticFile(this.run.dist, '/')));
@@ -883,6 +889,66 @@ const FLOW_SESSIONS = {
       if (at > 20) throw new Error(`the film starts at ${Math.round(at)} s, the place of the cast before it`);
     });
   },
+  // A TV that starts signed out: its own screens come while the sign-in page is read, and the app's first
+  // picture after signing in has its header, with something for the remote to land on.
+  'flow-tv-signin': async (p) => {
+    if (!p.v.tv) return;
+    const S = serverOf(p.ctx);
+    await p.open(false);
+    await flow(p, 'tv-sign-in', async () => {
+      await p.go('#/login');
+      await p.waitFor('the sign-in page', `__t.text(${JSON.stringify(DEVICE_CODE)})`);
+      for (const name of ['TvHeader', 'TvLiveScreen', 'TvTitlePage']) await waitNode(() => S.files.some((f) => f.includes(`/${name}-`)), 6000, `${name} was fetched on the sign-in page`);
+      await p.click('Credentials', 'Credentials');
+      const fill = (type, value) => p.ev(`(function(){var el=document.querySelector('input[type="${type}"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,${JSON.stringify(value)});el.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+      await p.waitFor('the password field', `!!document.querySelector('input[type="password"]')`);
+      await fill('email', 'demo@example.com');
+      await fill('password', 'demo-password');
+      // The first picture of the app, as the page draws it.
+      await p.ev(`(function(){new MutationObserver(function(){if(window.__first===undefined&&document.querySelector('main'))window.__first=!!document.querySelector('header [data-tv-tab]');}).observe(document.body,{childList:true,subtree:true});})()`);
+      await p.click('submit button', { sel: 'button[type="submit"]' });
+      await p.waitFor('the app', 'window.__first !== undefined', 6000);
+      if (!(await p.ev('window.__first'))) throw new Error('the first picture of the app has no header');
+      await p.waitFor('the remote is on something', '!!__t.focused()', 3000);
+      await p.waitFor('Home', HOME_SIGN, 6000);
+      await tvFocus(p);
+    });
+  },
+  // Search is pressed before its file is there: Home stays until it is, and the pressed tab keeps the focus.
+  'flow-slow-tab': async (p) => {
+    const S = serverOf(p.ctx);
+    let arrive;
+    S.slowFile = /\/SearchView-/;
+    S.slowUntil = new Promise((resolve) => { arrive = resolve; });
+    await p.open(true);
+    await flow(p, 'slow-tab', async () => {
+      try {
+        await p.go('#/');
+        await p.waitFor('Home', HOME_SIGN, 6000);
+        await p.waitFor('the tab Search', `__t.has('Search')`);
+        await p.ev(`(function(){var el=__t.find('Search')[0];el.focus();window.__pressed=el;el.click();})()`);
+        await waitNode(() => S.files.some((f) => /\/SearchView-/.test(f)), 5000, 'the file of Search was asked for');
+        await sleep(500);
+        if (!(await p.ev(HOME_SIGN))) throw new Error('Home is gone while Search is on its way');
+        if (!(await p.ev('window.__pressed.isConnected && document.activeElement === window.__pressed'))) throw new Error('the pressed tab lost the focus');
+      } finally { arrive(); }
+      await p.waitFor('the search box', `__t.has({sel:'input[type="search"],input[type="text"],input:not([type])'})`, 5000);
+    });
+  },
+  // A deploy came between the page and its live connection's file: the page loads the new build by itself and is connected.
+  'flow-old-build': async (p) => {
+    const S = serverOf(p.ctx);
+    const pages = () => S.files.filter((f) => f === '/').length;
+    S.goneFile = (f) => /\/socketClient-/.test(f) && pages() < 2;
+    await p.open(true);
+    await flow(p, 'old-build', async () => {
+      await p.go('#/');
+      await waitNode(() => pages() === 2, 15000, 'the page loaded the new build');
+      await waitNode(() => S.sockets >= 1, 10000, 'the live connection');
+      await sleep(3000);
+      if (pages() !== 2) throw new Error('the page was loaded again and again');
+    });
+  },
   // More episodes of a long season are on their way when another season is picked: they do not get into its list.
   'flow-season': async (p) => {
     if (p.v.tv) return; // the TV's page loads more only as the remote moves down
@@ -923,7 +989,8 @@ Object.assign(SESSIONS, FLOW_SESSIONS);
 
 const SCREEN_NAMES = { signin: ['signin'], browse: ['home', 'movies', 'film', 'series', 'live', 'sports', 'search', 'mylist', 'filters'], player: ['player'], admin: ['admin', 'settings'],
   'flow-restart': ['restart'], 'flow-reload': ['restart-reload'], 'flow-refused': ['film-refused'], 'flow-next': ['next-episode'], 'flow-guide': ['live-guide'], 'flow-expired': ['sign-in-expired'],
-  'flow-late': ['late-answer'], 'flow-profile': ['profile-switch'], 'flow-cast': ['after-a-cast'], 'flow-season': ['season-change'] };
+  'flow-late': ['late-answer'], 'flow-profile': ['profile-switch'], 'flow-cast': ['after-a-cast'], 'flow-season': ['season-change'],
+  'flow-tv-signin': ['tv-sign-in'], 'flow-slow-tab': ['slow-tab'], 'flow-old-build': ['old-build'] };
 const FLOW_SIZES = ['390x844', '1366x768', 'tv-1920x1080'];
 const isFlow = (session) => session.startsWith('flow-');
 

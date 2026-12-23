@@ -1,5 +1,6 @@
 // The CSS fallback for browsers without min(), max() and clamp() (Chromium 68, postcss/legacy-fallbacks.mjs).
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import postcss from 'postcss';
 import legacyFallbacks, { withoutMath } from '../postcss/legacy-fallbacks.mjs';
@@ -17,4 +18,14 @@ test('only browsers without them get it', async () => {
   const { css } = await postcss([legacyFallbacks()]).process('.a { color: red; max-width: min(100%, 380px) }', { from: undefined });
   assert.match(css, /max-width: min\(100%, 380px\)/);
   assert.match(css, /@supports not \(width: min\(1px, 2px\)\)\s*{\s*\.a\s*{\s*max-width: 380px;?\s*}\s*}/);
+});
+
+// The layer flattening (postcss.config.mjs) writes (highest ID count + 1) x layer times :not(#\#) behind every
+// selector: one #id doubles all of them (70 KB), and lifts the base reset above the flexbox gap fallback.
+test('no ID selector in the stylesheets with layers', () => {
+  for (const file of ['index.css', 'components/ui/ui.css', 'themes/minimal/theme.css', 'themes/console/theme.css']) {
+    postcss.parse(readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8')).walkRules((rule) => {
+      assert.doesNotMatch(rule.selector.replace(/\[[^\]]*\]/g, ''), /#/, `${file}: write [id='...']`);
+    });
+  }
 });

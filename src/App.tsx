@@ -7,15 +7,14 @@ import 'react-toastify/dist/ReactToastify.css';
 import '@/App.css';
 import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
-import Home from '@/components/pages/Home';
-import Login from '@/components/pages/Login';
-import Verify from '@/components/pages/Verify';
 import { Loader2 } from 'lucide-react';
 
 import { Header } from '@/components/organisms/layout/Header';
-import TvHeader from '@/tv/TvHeader';
-import TvLiveScreen from '@/tv/TvLiveScreen';
 import '@/tv/tv.css';
+// The pages, the tabs and the TV apps' screens each have a file of their own (screens.ts).
+import {
+  CategoryBrowseView, DiscoverView, Home, Login, MyListView, PeopleView, SearchView, SportsView, openTab, TvHeader, TvLiveScreen, Verify, warmScreens,
+} from '@/screens';
 // Lazy — admin-only, rarely visited, and it's a large component tree
 // (stats/users/content/settings/logs/API-reference tabs all live
 // here). Eagerly bundling it meant every session paid its parse/download
@@ -31,27 +30,17 @@ import VariantPickerModal from '@/components/molecules/VariantPickerModal';
 import MainContentGrid from '@/components/organisms/browse/MainContentGrid';
 import TitlePageLayer from '@/components/organisms/browse/TitlePageLayer';
 import ContinueWatching from '@/components/organisms/browse/ContinueWatching';
-import SportsView from '@/components/organisms/sports/SportsView';
-import CategoryBrowseView from '@/components/organisms/browse/CategoryBrowseView';
 import TitleMenu from '@/components/organisms/TitleMenu';
 import { TitleMenuContext, type TitleMenuExtra } from '@/context/TitleMenuContext';
 import { clearResponseCache } from '@/api/responseCache';
 import { useAnswersUpdated } from '@/hooks/useAnswersUpdated';
 import { useAgedAnswer } from '@/hooks/useAgedAnswer';
 import { loadHiddenTitles, clearHiddenTitles } from '@/utils/hiddenTitles';
-import PeopleView from '@/components/organisms/people/PeopleView';
 import type { PeopleKind } from '@/api/endpoints/discover';
 import SectionChips, { type HomeSection } from '@/components/molecules/SectionChips';
 import ContinueHero from '@/components/organisms/browse/ContinueHero';
-// Lazy — only mounted when the user opens the Discover tab, not on initial load.
-const DiscoverView = React.lazy(lazyImport(async () => {
-  const view = await import('@/components/organisms/discover/DiscoverView');
-  await view.languageNamesReady;
-  return view;
-}));
 import { OpenGenreContext, OpenTitleContext, PersonPageContext } from '@/context/PersonPageContext';
 import { pickSharedDiscoverFilters } from '@/utils/sharedDiscoverFilters';
-import MyListView from '@/components/organisms/discover/MyListView';
 // Lazy — only mounted when a cast or crew member is opened.
 const PersonPage = React.lazy(lazyImport(() => import('@/components/organisms/person/PersonPage')));
 
@@ -60,7 +49,6 @@ import { useDiscover } from '@/hooks/useDiscover';
 import { useAppNavigation } from '@/hooks/useAppNavigation';
 import { useDiscoverNavigation } from '@/hooks/useDiscoverNavigation';
 import { cleanRecentSearches } from '@/hooks/useSearchController';
-import SearchView from '@/components/organisms/search/SearchView';
 import { useTVFocus } from '@/hooks/useTVFocus';
 import { useCastReceiver } from '@/hooks/useCastReceiver';
 import { isTvApp, exitTvApp } from './utils/helpers';
@@ -75,6 +63,7 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
   const AppHeader = isTizen ? TvHeader : ThemedHeader;
   const AppHero = usePart('Hero', ContinueHero);
   const { user, changePreferences } = useAuth();
+  useEffect(() => warmScreens(), []);
   // Cleaned for display too, so fragments saved by older builds disappear at once.
   const recentSearches = useMemo(() => cleanRecentSearches(user?.preferences?.recentSearches || []), [user?.preferences?.recentSearches]);
   const [detailItem, setDetailItem] = useState<MediaItem | null>(null);
@@ -313,7 +302,7 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
   const sectionChips = (filterButton: React.ReactNode) => (
     <SectionRow
       active={activeSection}
-      onSelect={openSection}
+      onSelect={(sec) => (sec === 'people' ? openTab('people', () => openSection(sec)) : openSection(sec))}
       trailing={filterButton}
     />
   );
@@ -428,7 +417,7 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'k' || streamUrl) return;
       e.preventDefault();
-      openSearchPage();
+      openTab('search', openSearchPage);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -631,6 +620,7 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
       ) : (
         <div className="flex h-screen flex-col overflow-hidden app-bg font-sans text-fg-soft">
           <div className="flex min-h-0 w-full flex-1 flex-col pb-16 sm:pb-0">
+            {/* The TV's has a file of its own: the whole page waits for it (App's route). */}
             <AppHeader
               currentTitle={currentTitle}
               contentType={contentType}
@@ -646,24 +636,24 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
                 setOverlayPage(t === 'movie' ? 'movies' : 'series');
                 setShowDiscover(true);
               }}
-              onSelectMyList={() => {
+              onSelectMyList={() => openTab('mylist', () => {
                 resetHistory(true);
                 setDetailItem(null);
                 setCurrentSeriesItem(null);
                 setOverlayPage('mylist');
                 setShowDiscover(true);
-              }}
-              onSelectSearch={openSearchPage}
+              })}
+              onSelectSearch={() => openTab('search', openSearchPage)}
               isPeopleActive={isPeoplePage}
-              onSelectPeople={() => openSection('people')}
+              onSelectPeople={() => openTab('people', () => openSection('people'))}
               isSportsActive={isSportsPage}
-              onSelectSports={() => {
+              onSelectSports={() => openTab('sports', () => {
                 resetHistory(true);
                 setDetailItem(null);
                 setCurrentSeriesItem(null);
                 setOverlayPage('sports');
                 setShowDiscover(true);
-              }}
+              })}
               onSelectDiscover={goHome}
               showAdmin={false}
               setShowAdmin={onShowAdmin}
@@ -676,6 +666,8 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
             <main className="relative min-h-0 flex-1">
               <IptvOfflineBanner />
               {/* No rotating backdrop any more (owner: a plain black-blue page reads better). */}
+              {/* One for all four, and always here: with openTab the page shown stays until the next one is there. */}
+              <React.Suspense fallback={null}>
               {isSearchPage && (
                 <SearchView
                   // A new "Find channel" query starts a fresh search.
@@ -700,10 +692,10 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
               {isSportsPage && (
                 <SportsView
                   onPlayChannel={searchPlayChannel}
-                  onFindChannel={(q) => {
+                  onFindChannel={(q) => openTab('search', () => {
                     setSearchLiveQuery(q);
                     setOverlayPage('search');
-                  }}
+                  })}
                 />
               )}
               {isMyListPage && (
@@ -717,6 +709,8 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
                   onChanged={onTitlesChanged}
                 />
               )}
+              </React.Suspense>
+              <React.Suspense fallback={null}>
               {showDiscover && categoryType && (
                 // IPTV categories and My library stay as they are: no title menu there (owner).
                 <TitleMenuContext.Provider value={null}>
@@ -729,6 +723,7 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
                 />
                 </TitleMenuContext.Provider>
               )}
+              </React.Suspense>
               {showDiscover && (overlayPage === 'discover' || !!typedHome) && (
                 <React.Suspense fallback={null}>
                   <div className={categoryType ? 'hidden' : 'contents'}>
@@ -750,8 +745,8 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
                         />
                       </>
                     }
-                    onOpenCategories={(t) => { setCategoryOnly(null); setCategoryType(t); }}
-                    onOpenMyLibrary={(t) => { setCategoryOnly({ id: 'local', title: 'My library' }); setCategoryType(t); }}
+                    onOpenCategories={(t) => openTab('categories', () => { setCategoryOnly(null); setCategoryType(t); })}
+                    onOpenMyLibrary={(t) => openTab('categories', () => { setCategoryOnly({ id: 'local', title: 'My library' }); setCategoryType(t); })}
                     onClick={handleDiscoverItemClick}
                     recommendations={recommendations}
                     recommendationsBasedOn={recommendationsBasedOn}
@@ -762,10 +757,10 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
                     onActiveTypeChange={setDiscoverActiveType}
                     onBackdropItemsChange={mergeBackdropItems}
                     covered={personId != null || titleOpenOnHome}
-                    onOpenPeople={(kind) => {
+                    onOpenPeople={(kind) => openTab('people', () => {
                       setPeopleOpen({ kind, from: overlayPage === 'movies' ? 'movies' : overlayPage === 'series' ? 'series' : 'discover' });
                       setOverlayPage('people');
-                    }}
+                    })}
                   />
                   </div>
                 </React.Suspense>
@@ -813,6 +808,7 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
               {isTizen && titleOpenOnHome && <div className="fixed inset-0 z-40 bg-black/90 animate-in fade-in duration-300" />}
               {/* The TV apps' Live TV (the Android TV app's screen): groups, channels, what's on. */}
               {isTizen && !showDiscover && contentType === 'tv' && (
+                <React.Suspense fallback={null}>
                 <TvLiveScreen
                   channels={items}
                   groups={channelGroups}
@@ -822,6 +818,7 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
                   onPlay={handleItemClick}
                   onToggleFavorite={toggleFavorite}
                 />
+                </React.Suspense>
               )}
               {!(isTizen && !showDiscover && contentType === 'tv') && (!showDiscover || (isTizen && titleOpenOnHome)) && (
               <div className={showDiscover ? 'absolute inset-0 z-40' : 'h-full'} data-tv-layer={showDiscover ? '' : undefined}>
@@ -874,6 +871,16 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
   );
 }
 
+/** While the sign-in state or a page's file is on its way. */
+const PageLoading = () => (
+  <div className="min-h-screen app-bg flex justify-center items-center font-sans text-fg-soft">
+    <Loader2 className="w-8 h-8 animate-spin text-accent" />
+  </div>
+);
+
+/** A page whose file may still be on its way. */
+const page = (content: React.ReactNode) => <React.Suspense fallback={<PageLoading />}>{content}</React.Suspense>;
+
 interface ProtectedRouteProps {
   children: React.ReactNode;
   adminOnly?: boolean;
@@ -882,13 +889,7 @@ interface ProtectedRouteProps {
 function ProtectedRoute({ children, adminOnly = false }: ProtectedRouteProps) {
   const { isLoggedIn, user, loading } = useAuth();
 
-  if (loading) {
-    return (
-      <div className="min-h-screen app-bg flex justify-center items-center font-sans text-fg-soft">
-        <Loader2 className="w-8 h-8 animate-spin text-accent" />
-      </div>
-    );
-  }
+  if (loading) return <PageLoading />;
 
   if (!isLoggedIn) {
     const dest = isTvApp() ? '/login' : '/home';
@@ -908,15 +909,15 @@ export default function App() {
   return (
     <>
       <Routes>
-        <Route path="/home" element={<Home />} />
-        <Route path="/login" element={<Login />} />
-        <Route path="/reset-password" element={<Login />} />
-        <Route path="/verify" element={<Verify />} />
+        <Route path="/home" element={page(<Home />)} />
+        <Route path="/login" element={page(<Login />)} />
+        <Route path="/reset-password" element={page(<Login />)} />
+        <Route path="/verify" element={page(<Verify />)} />
         <Route
           path="/"
           element={
             <ProtectedRoute>
-              <TVPortal onShowAdmin={() => navigate('/admin')} />
+              {page(<TVPortal onShowAdmin={() => navigate('/admin')} />)}
             </ProtectedRoute>
           }
         />

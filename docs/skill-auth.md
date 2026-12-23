@@ -13,7 +13,7 @@ Covers session/token state (`src/context/AuthContext.tsx`) and the Login page's 
 - After signing out the socket connects anew: the old connection is the last viewer's (`SocketContext.tsx`).
 - `logout()` clears state and storage, calls `clearResponseCache()` and `clearSnapshots()`, and navigates with `window.location.hash = '/home'`, not react-router's `navigate()`. The same function handles the `window` `auth-expired` event from the API client, which can fire outside any router context.
 - `clientType` sent on login: Google sends `web` for a web client and `tv` otherwise; credentials and Jellyfin send `tv` only for Tizen.
-- The Google Sign-In script (`accounts.google.com/gsi/client`) is injected once by `AuthProvider`. `Login.tsx` only waits for the SDK object and renders the button.
+- The Google Sign-In script (`accounts.google.com/gsi/client`) is fetched once by `utils/googleSignIn.ts`, when `Login.tsx` shows its web tab and the server has a Google client id; then the button is drawn.
 - `value` is memoized because the provider wraps the whole app.
 
 ## `Login.tsx`

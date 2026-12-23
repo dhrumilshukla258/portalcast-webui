@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'react-toastify';
-import QRCode from 'qrcode';
 import { api } from '@/api/client';
 import { webPlatformAdapter } from '@/api/platform';
 import { SIGN_IN } from '@/copy';
+import { lazyImport } from '@/utils/staleBuild';
+
+const loadQrCode = lazyImport(() => import('qrcode'));
 
 interface DeviceCodeResponse {
   deviceCode: string;
@@ -79,6 +81,7 @@ export function useTVDeviceFlow({ activeTab, isLoggedIn }: UseTVDeviceFlowArgs) 
 
   useEffect(() => {
     if (activeTab === 'tv' && !isLoggedIn) {
+      void loadQrCode().catch(() => undefined); // while the server makes the code
       startTVDeviceFlow();
     } else {
       if (pollIntervalRef.current) {
@@ -98,7 +101,8 @@ export function useTVDeviceFlow({ activeTab, isLoggedIn }: UseTVDeviceFlowArgs) 
   useEffect(() => {
     if (!verificationUrl) { setQrCodeUrl(''); return; }
     let cancelled = false;
-    QRCode.toDataURL(verificationUrl, { width: 200, margin: 1, color: { dark: '#ffffffff', light: '#0f172aff' } })
+    loadQrCode()
+      .then((qr) => qr.default.toDataURL(verificationUrl, { width: 200, margin: 1, color: { dark: '#ffffffff', light: '#0f172aff' } }))
       .then((url) => { if (!cancelled) setQrCodeUrl(url); })
       .catch(() => { if (!cancelled) setQrCodeUrl(''); });
     return () => { cancelled = true; };

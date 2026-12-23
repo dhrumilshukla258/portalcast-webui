@@ -2,7 +2,7 @@ import React from 'react';
 import LoadingSpinner from '@/components/atoms/LoadingSpinner';
 import Button from '@/components/ui/Button';
 import TvChannelList from '@/components/organisms/channels/TvChannelList';
-import { TvMovieDetail, TvSeriesDetail } from '@/tv/TvTitlePage';
+import { TvMovieDetail, TvSeriesDetail } from '@/screens';
 import MovieDetailPage from '@/components/organisms/browse/MovieDetailPage';
 import SeriesOverviewPage from '@/components/organisms/browse/SeriesOverviewPage';
 import SeasonEpisodesPage from '@/components/organisms/browse/SeasonEpisodesPage';
@@ -258,9 +258,16 @@ const MainContentGrid = React.memo(
             const viewKey = `${contentType}_${context.category ?? ''}_${context.movieId ?? ''}_${context.seasonId ?? ''}_${context.search ?? ''}`;
 
             // The TV apps: the Android TV app's title pages (tv/TvTitlePage).
-            if (isTizen && isMovieDetail) return <TvMovieDetail item={detailItem as MediaItem} onPlay={onPlayDetailItem} progressRecords={progressRecords} />;
+            if (isTizen && isMovieDetail) {
+              return (
+                <React.Suspense fallback={null}>
+                  <TvMovieDetail item={detailItem as MediaItem} onPlay={onPlayDetailItem} progressRecords={progressRecords} />
+                </React.Suspense>
+              );
+            }
             if (isTizen && isSeriesOverview) {
               return (
+                <React.Suspense fallback={null}>
                 <TvSeriesDetail
                   seriesItem={currentSeriesItem as MediaItem}
                   seasons={items}
@@ -268,6 +275,7 @@ const MainContentGrid = React.memo(
                   progressRecords={progressRecords}
                   onPlayEpisode={onPlayDetailItem}
                 />
+                </React.Suspense>
               );
             }
 

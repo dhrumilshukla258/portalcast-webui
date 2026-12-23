@@ -12,6 +12,7 @@ import { useLoginForm } from '@/hooks/useLoginForm';
 import { useTVDeviceFlow } from '@/hooks/useTVDeviceFlow';
 import { useTheme } from '@/themes/theme';
 import { SIGN_IN } from '@/copy';
+import { loadGoogleSignIn } from '@/utils/googleSignIn';
 
 export default function Login() {
   const { isLoggedIn, loginWithGoogle, loginWithCredentials } = useAuth();
@@ -208,8 +209,7 @@ export default function Login() {
     };
 
     const initGoogle = () => {
-      if (win.google?.accounts?.id) {
-        clearInterval(checkInterval);
+      if (!cancelled && win.google?.accounts?.id) {
         win.google.accounts.id.initialize({
           client_id: googleClientId,
           callback: handleCredentialResponse,
@@ -227,9 +227,9 @@ export default function Login() {
       }
     };
 
-    // Poll for the Google SDK script load
-    const checkInterval = setInterval(initGoogle, 100);
-    return () => clearInterval(checkInterval);
+    let cancelled = false;
+    loadGoogleSignIn().then(initGoogle, () => undefined);
+    return () => { cancelled = true; };
   }, [activeTab, isLoggedIn, isSignUp, handleCredentialResponse, googleClientId, theme]);
 
   return (

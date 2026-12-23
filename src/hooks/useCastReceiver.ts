@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { useSocket } from '@/context/useSocket';
+import { useContext, useEffect, useState } from 'react';
+import { LiveSocketContext } from '@/context/useSocket';
 import { toast } from 'react-toastify';
 import type { MediaItem } from '@/types';
 import type { PlaybackInfo } from '@/context/SocketContextTypes';
@@ -14,7 +14,7 @@ interface CastReceiverProps {
 }
 
 export function useCastReceiver({ playCastedMedia }: CastReceiverProps) {
-  const { socket, isReceiver } = useSocket();
+  const { socket, isReceiver } = useContext(LiveSocketContext); // drawn by the whole app: not on every device's coming and going
   // Where a cast starts, with what was cast: what plays after it starts at its own place.
   const [cast, setCast] = useState<{ media: MediaItem; state?: PlaybackInfo } | null>(null);
 

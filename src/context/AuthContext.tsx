@@ -1,6 +1,7 @@
 import { endProgress } from '@/api/progress';
 import { createPreferenceChanger } from '@/utils/preferenceChanger';
 import { clearSnapshots } from '@/utils/startSnapshot';
+import { keepIfSame } from '@/utils/pageReturn';
 import React, {
   createContext,
   useContext,
@@ -77,18 +78,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   /** Counts endings of a session: an answer asked for before one is the last viewer's. */
   const session = useRef(0);
 
-  // Dynamically load Google Sign-In SDK
-  useEffect(() => {
-    const script = document.createElement('script');
-    script.src = 'https://accounts.google.com/gsi/client';
-    script.async = true;
-    script.defer = true;
-    document.body.appendChild(script);
-    return () => {
-      document.body.removeChild(script);
-    };
-  }, []);
-
   const [preferenceChanger] = useState(() =>
     createPreferenceChanger<User['preferences']>({
       read: async () => (await getUserProfile()).preferences || {},
@@ -118,7 +107,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     try {
       const profile = await getUserProfile();
       if (profile && mine === session.current) {
-        setUser(profile);
+        // Asked for each time the page comes back: the same answer draws nothing again. Who has a clock
+        // looks at it itself then (TvChannelList); the rest goes by user.id.
+        setUser((had) => keepIfSame<User | null>(had, profile));
         authStorage.set('auth_user', JSON.stringify(profile));
       }
     } catch (error) {
@@ -143,10 +134,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   // device's stale cached preferences indefinitely.
   useEffect(() => {
     if (!token) return;
+    let askedAt = 0;
     const onVisible = () => {
-      if (document.visibilityState === 'visible') {
-        refreshProfile();
-      }
+      // Coming back to a tab sends both events: one request.
+      if (document.visibilityState !== 'visible' || Date.now() - askedAt < 1000) return;
+      askedAt = Date.now();
+      refreshProfile();
     };
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('focus', onVisible);
