@@ -65,6 +65,8 @@ const ContentManager: React.FC = () => {
           setItemNameDraft={cm.setItemNameDraft}
           itemCatDraft={cm.itemCatDraft}
           setItemCatDraft={cm.setItemCatDraft}
+          guideDraft={cm.guideDraft}
+          setGuideDraft={cm.setGuideDraft}
           startItemEdit={cm.startItemEdit}
           saveItemEdit={cm.saveItemEdit}
           setEditingItemId={cm.setEditingItemId}

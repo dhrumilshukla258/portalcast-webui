@@ -49,6 +49,9 @@ const GROUPS: Group[] = [
       { method: 'PUT', path: '/api/admin/items/{type}/{id}', purpose: 'Rename/hide/move an item' },
       { method: 'DELETE', path: '/api/admin/items/{type}/{id}', purpose: 'Reset an item override' },
       { method: 'PUT', path: '/api/admin/items/{type}/{categoryId}/reorder', purpose: 'Persist item sort order' },
+      { method: 'GET', path: '/api/admin/channel-guides?search={words}', purpose: 'Channels of the active profile by name (50 at most)' },
+      { method: 'GET', path: '/api/admin/channel-guides/{id}', purpose: 'Which TV guide a channel shows, and what its own has on now' },
+      { method: 'PUT', path: '/api/admin/channel-guides/{id}', purpose: 'Set it: {guide: "own" | "none" | "channel", channel}' },
     ],
   },
   {

@@ -48,6 +48,8 @@ Race guard: `loadCategories` and `loadItems` use a request-sequence ref (`catsRe
 
 State and handlers live in `src/hooks/useContentManager.ts`; `ContentManager.tsx` composes `admin/content-manager/CategoriesPanel.tsx` and `ItemsPanel.tsx`, which are driven by props.
 
+A channel's edit row has the TV guide it shows (`content-manager/ChannelGuidePicker.tsx`): its own, that of another channel (searched by name on the server), or none, with what is on now in the picked one before it is saved. It is saved with the row's Save (`guideDraft` in the hook). The list says of each channel when it does not show its own guide, and when the channel chosen for it is gone. A server without `/api/admin/channel-guides` (404) shows no picker. Rules: the server's `docs/skill-profiles-epg.md`, "Another channel's guide, or none".
+
 ---
 
 ## `AdminStats.tsx` — Stats tab

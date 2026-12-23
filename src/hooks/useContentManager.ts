@@ -12,7 +12,9 @@ import {
   updateGenreItem,
   deleteGenreItem,
   reorderGenreItems,
+  setChannelGuide,
 } from '@/api/endpoints/admin';
+import type { GuideChoice } from '@/api/types/admin';
 
 export type ContentType = 'channel' | 'movie' | 'series';
 
@@ -38,6 +40,8 @@ export interface Item {
   hidden?: boolean;
   target_category_id?: string | null;
   original_category_id?: string | null;
+  /** A channel that does not show its own TV guide: another channel's, one that is gone, or none. */
+  guide?: 'channel' | 'gone' | 'none';
 }
 
 export const isVirtual = (id: string) => id.startsWith('vcat_');
@@ -56,6 +60,7 @@ export function useContentManager() {
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [itemNameDraft, setItemNameDraft] = useState('');
   const [itemCatDraft, setItemCatDraft] = useState('');
+  const [guideDraft, setGuideDraft] = useState<GuideChoice | null>(null);
   const [addingCat, setAddingCat] = useState(false);
   const [newCatTitle, setNewCatTitle] = useState('');
 
@@ -234,10 +239,16 @@ export function useContentManager() {
     setEditingItemId(item.id);
     setItemNameDraft(item.display_name || '');
     setItemCatDraft(item.target_category_id || '');
+    setGuideDraft(null);
   };
 
   const saveItemEdit = async (item: Item) => {
+    if (guideDraft?.guide === 'channel' && !guideDraft.channel) {
+      toast.error('Choose the channel whose TV guide it shows');
+      return;
+    }
     try {
+      if (guideDraft) await setChannelGuide(item.id, guideDraft);
       await updateGenreItem(type, item.id, {
         display_name: itemNameDraft.trim() || null,
         hidden: item.hidden ?? false,
@@ -341,6 +352,8 @@ export function useContentManager() {
     setItemNameDraft,
     itemCatDraft,
     setItemCatDraft,
+    guideDraft,
+    setGuideDraft,
     addingCat,
     setAddingCat,
     newCatTitle,

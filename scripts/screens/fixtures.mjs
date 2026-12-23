@@ -308,6 +308,21 @@ function api(method, p, q, body, ctx) {
       fixed: [],
     });
   }
+  if (get && p === '/admin/genres') return json([{ id: '9', title: 'Sample Channels', display_name: null, hidden: false, sort_order: null, count: 1 }]);
+  if (p.startsWith('/admin/items')) {
+    if (!get) return json({ success: true });
+    return json([{ id: 'c1', name: 'Demo One', original_category_id: '9', display_name: null, hidden: false, target_category_id: null, sort_order: null, ...(ctx.guideOfC1 ? { guide: 'channel' } : {}) }]);
+  }
+  if (get && p === '/admin/channel-guides') return json({ items: [{ id: 'c2', name: 'Demo Two', group: 'Sample Channels' }], more: false });
+  if (p.startsWith('/admin/channel-guides/')) {
+    if (!get) {
+      ctx.guideOfC1 = (body || {}).channel === 'c2';
+      return json({ success: true });
+    }
+    const start = Math.floor(Date.now() / 1000) - 600;
+    const programmes = p.endsWith('/c2') ? [{ name: 'Evening Bulletin', start, stop: start + 3600 }, { name: 'A quiet film', start: start + 3600, stop: start + 9000 }] : [];
+    return json({ id: p.split('/').pop(), name: 'Demo', guide: 'own', channel: null, programmes });
+  }
   if (get && p === '/admin/jobs') {
     return json({ items: [{ name: 'sample-job', label: 'Sample job', schedule: 'every night', running: false, queued: false, lastStart: null, lastEnd: null, lastResult: null, lastError: null, nextDue: new Date(Date.now() + 3600000).toISOString() }] });
   }
