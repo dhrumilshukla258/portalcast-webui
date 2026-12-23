@@ -38,8 +38,8 @@ export const getConfig = async (signal?: AbortSignal): Promise<Partial<Config>> 
 
 export const saveConfig = async (
   config: Partial<Config>
-): Promise<{ message?: string }> =>
-  (await api.post<{ message?: string }>('/config', config)).data;
+): Promise<{ message?: string; hash?: string }> =>
+  (await api.post<{ message?: string; hash?: string }>('/config', config)).data;
 
 export const refreshGroups = async (): Promise<void> => {
   await api.get('/v2/refresh-groups');

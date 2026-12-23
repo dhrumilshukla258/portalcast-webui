@@ -1,13 +1,29 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-
-// TODO: verify actual server shape
+/**
+ * The active profile's provider settings (GET/POST /api/config, admin only; the server's `Config`, src/types/domain.ts).
+ * Every password in it comes back as a placeholder; sending the placeholder back keeps the stored one.
+ */
 export type Config = {
   hostname: string;
-  port: string;
-  contextPath: string;
+  /** The server stores a number; a form may send text. */
+  port: number | string;
+  contextPath?: string;
   mac: string;
-  deviceId1: string;
-  [key: string]: any;
+  deviceId1?: string;
+  deviceId2?: string;
+  serialNumber?: string;
+  stbType: string;
+  groups: string[];
+  tokens: string[];
+  proxy: boolean;
+  playCensored: boolean;
+  providerType?: 'stalker' | 'xtream' | 'm3u';
+  https?: boolean;
+  /** M3U profiles: the playlist link, and an optional XMLTV guide link. */
+  m3uUrl?: string;
+  xmltvUrl?: string;
+  username?: string;
+  password?: string;
+  userAgent?: string;
 };
 
 export interface UserRecord {
