@@ -7,6 +7,9 @@ import type {
   ContentType,
   Category,
   Item,
+  ChannelGuide,
+  GuideChannel,
+  GuideChoice,
   ReorderPayload,
   UpdateCategoryPayload,
   UpdateItemPayload,
@@ -164,6 +167,18 @@ export const reorderGenreItems = async (
   payload: ReorderPayload
 ): Promise<void> => {
   await api.put(`/admin/items/${type}/${categoryId}/reorder`, payload);
+};
+
+/** Which guide a channel shows, and what the provider's own guide for it has on now. 404: an older server. */
+export const getChannelGuide = async (channelId: string): Promise<ChannelGuide> =>
+  (await api.get<ChannelGuide>(`/admin/channel-guides/${encodeURIComponent(channelId)}`)).data;
+
+/** The active profile's channels with these words in their name, 50 at most. */
+export const findGuideChannels = async (search: string): Promise<{ items: GuideChannel[]; more: boolean }> =>
+  (await api.get<{ items: GuideChannel[]; more: boolean }>('/admin/channel-guides', { params: { search } })).data;
+
+export const setChannelGuide = async (channelId: string, choice: GuideChoice): Promise<void> => {
+  await api.put(`/admin/channel-guides/${encodeURIComponent(channelId)}`, choice);
 };
 
 // --- Broken streams ---

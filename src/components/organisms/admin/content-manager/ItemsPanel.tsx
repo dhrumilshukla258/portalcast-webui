@@ -1,5 +1,14 @@
 import { Search, Eye, EyeOff, Edit2, ArrowUp, ArrowDown, RefreshCw, X } from 'lucide-react';
 import type { Category, ContentType, Item } from '@/hooks/useContentManager';
+import type { GuideChoice } from '@/api/types/admin';
+import ChannelGuidePicker from './ChannelGuidePicker';
+
+/** What the list says of a channel that does not show its own TV guide. */
+const GUIDE_WORDS = {
+  channel: "TV guide: another channel's",
+  none: 'TV guide: none',
+  gone: "TV guide: none, the channel chosen for it is gone",
+};
 
 interface ItemsPanelProps {
   currentCategory: Category | undefined;
@@ -14,6 +23,8 @@ interface ItemsPanelProps {
   setItemNameDraft: (v: string) => void;
   itemCatDraft: string;
   setItemCatDraft: (v: string) => void;
+  guideDraft: GuideChoice | null;
+  setGuideDraft: (choice: GuideChoice | null) => void;
   startItemEdit: (item: Item) => void;
   saveItemEdit: (item: Item) => void;
   setEditingItemId: (id: string | null) => void;
@@ -37,6 +48,8 @@ const ItemsPanel: React.FC<ItemsPanelProps> = ({
   setItemNameDraft,
   itemCatDraft,
   setItemCatDraft,
+  guideDraft,
+  setGuideDraft,
   startItemEdit,
   saveItemEdit,
   setEditingItemId,
@@ -81,7 +94,7 @@ const ItemsPanel: React.FC<ItemsPanelProps> = ({
             const targetCat = item.target_category_id ? categoryById.get(item.target_category_id) : null;
             const showMoved = item.target_category_id && item.target_category_id !== item.original_category_id;
             const isEditing = editingItemId === item.id;
-            const hasOverride = item.hidden || item.display_name || item.target_category_id;
+            const hasOverride = item.hidden || item.display_name || item.target_category_id || item.guide;
             return (
               <div key={item.id} className="border-b border-divider/60">
                 <div className={`flex items-center gap-2 px-3 py-2.5 ${item.hidden ? 'opacity-50' : ''}`}>
@@ -94,6 +107,9 @@ const ItemsPanel: React.FC<ItemsPanelProps> = ({
                         → {targetCat?.display_name || targetCat?.title || item.target_category_id}
                       </div>
                     )}
+                    {item.guide && (
+                      <div className={`truncate text-2xs ${item.guide === 'gone' ? 'text-yellow-500' : 'text-fg-subtle'}`}>{GUIDE_WORDS[item.guide]}</div>
+                    )}
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
                     <button title="Move up" disabled={isFilteringItems || idx === 0} onClick={() => moveItem(item.id, -1)} className="rounded-sm p-1 text-fg-subtle hover:bg-panel-hover hover:text-fg-soft disabled:opacity-20">
@@ -105,7 +121,7 @@ const ItemsPanel: React.FC<ItemsPanelProps> = ({
                     <button title={item.hidden ? 'Show' : 'Hide'} onClick={() => toggleItemHidden(item)} className="rounded-sm p-1 text-fg-subtle hover:bg-panel-hover hover:text-fg-soft">
                       {item.hidden ? <Eye size={12} /> : <EyeOff size={12} />}
                     </button>
-                    <button title="Edit" onClick={() => startItemEdit(item)} className="rounded-sm p-1 text-fg-subtle hover:bg-panel-hover hover:text-fg-soft">
+                    <button title="Edit" aria-label={`Edit ${displayName}`} data-focusable="true" onClick={() => startItemEdit(item)} className="rounded-sm p-1 text-fg-subtle hover:bg-panel-hover hover:text-fg-soft">
                       <Edit2 size={12} />
                     </button>
                   </div>
@@ -132,11 +148,12 @@ const ItemsPanel: React.FC<ItemsPanelProps> = ({
                         ))}
                       </select>
                     )}
-                    <button onClick={() => saveItemEdit(item)} className="rounded-lg bg-action px-2 py-1 text-xs font-bold text-on-action hover:bg-action-hover">Save</button>
+                    {type === 'channel' && <ChannelGuidePicker channelId={item.id} draft={guideDraft} setDraft={setGuideDraft} />}
+                    <button data-focusable="true" onClick={() => saveItemEdit(item)} className="rounded-lg bg-action px-2 py-1 text-xs font-bold text-on-action hover:bg-action-hover">Save</button>
                     {hasOverride && (
-                      <button onClick={() => resetItem(item)} className="rounded-lg border border-yellow-800/50 px-2 py-1 text-xs font-bold text-yellow-500 hover:bg-yellow-900/20">Reset</button>
+                      <button data-focusable="true" onClick={() => resetItem(item)} className="rounded-lg border border-yellow-800/50 px-2 py-1 text-xs font-bold text-yellow-500 hover:bg-yellow-900/20">Reset</button>
                     )}
-                    <button onClick={() => setEditingItemId(null)} className="text-fg-subtle hover:text-fg"><X size={14} /></button>
+                    <button data-focusable="true" aria-label="Close" onClick={() => setEditingItemId(null)} className="text-fg-subtle hover:text-fg"><X size={14} /></button>
                   </div>
                 )}
               </div>

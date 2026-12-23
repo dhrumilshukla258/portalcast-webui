@@ -58,6 +58,38 @@ export interface Item {
   hidden?: boolean;
   target_category_id?: string | null;
   original_category_id?: string | null;
+  guide?: 'channel' | 'gone' | 'none';
+}
+
+// --- Which TV guide a channel shows (/api/admin/channel-guides) ---
+
+export interface GuideChannel {
+  id: string;
+  /** null: not in the provider's list any more. */
+  name: string | null;
+  group?: string | null;
+}
+
+/** Times in seconds. */
+export interface GuideProgramme {
+  name: string;
+  start: number;
+  stop: number;
+}
+
+export interface ChannelGuide {
+  id: string;
+  name: string;
+  /** "gone": another channel's was chosen, and that one is not in the list any more: it shows none. */
+  guide: 'own' | 'none' | 'channel' | 'gone';
+  channel: GuideChannel | null;
+  /** The running and the next one of the channel's own guide, whatever is chosen for it. */
+  programmes: GuideProgramme[];
+}
+
+export interface GuideChoice {
+  guide: 'own' | 'none' | 'channel';
+  channel?: string;
 }
 
 export interface ReorderPayload {

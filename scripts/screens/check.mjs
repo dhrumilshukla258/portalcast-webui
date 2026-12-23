@@ -172,8 +172,8 @@ const PAGE_HELPERS = `(function () {
     }
     return false;
   };
-  T.type = function (value) {
-    var inputs = T.find({ sel: 'input[type="search"],input[type="text"],input:not([type])' });
+  T.type = function (value, sel) {
+    var inputs = T.find({ sel: sel || 'input[type="search"],input[type="text"],input:not([type])' });
     if (!inputs.length) return false;
     var el = inputs[0];
     var set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
@@ -537,6 +537,22 @@ const SESSIONS = {
       await p.click('Server', { sel: 'button', text: 'Server' });
       await p.click('Settings & jobs', { sel: 'button', text: 'Settings & jobs' });
     }, `__t.text(${JSON.stringify(SIGNS.setting)})`, [{ name: 'a setting', spec: { text: SIGNS.setting, has: true } }]);
+    // A channel with a wrong TV guide gets another channel's: what is on in it is seen before it is saved.
+    await screen(p, 'channel-guide', async () => {
+      const box = 'input[aria-label="Search a channel by name"]';
+      const press = (text) => p.click(text, { sel: 'button', text });
+      await press('Content');
+      await press('Categories & titles');
+      await p.waitFor('the category', `__t.text('Sample Channels')`, 3000);
+      await p.ev(`__t.clickDeep('Sample Channels')`);
+      await press('Edit Demo One');
+      await press("Another channel's");
+      await p.waitFor('the search', `__t.has({sel:${JSON.stringify(box)}})`, 3000);
+      await p.ev(`__t.type('two', ${JSON.stringify(box)})`);
+      await p.click('the channel', { sel: 'button', text: 'Demo Two', has: true });
+      await p.waitFor('what is on', `__t.text('On now: Evening Bulletin')`, 3000);
+      await press('Save');
+    }, `__t.text("TV guide: another channel's")`, [{ name: 'the channel', spec: { text: 'Demo One', has: true } }]);
   },
 };
 // ---- Flows: what the owner met, played through. Each fails without the fix that came with it. -------
@@ -987,7 +1003,7 @@ const FLOW_SESSIONS = {
 };
 Object.assign(SESSIONS, FLOW_SESSIONS);
 
-const SCREEN_NAMES = { signin: ['signin'], browse: ['home', 'movies', 'film', 'series', 'live', 'sports', 'search', 'mylist', 'filters'], player: ['player'], admin: ['admin', 'settings'],
+const SCREEN_NAMES = { signin: ['signin'], browse: ['home', 'movies', 'film', 'series', 'live', 'sports', 'search', 'mylist', 'filters'], player: ['player'], admin: ['admin', 'settings', 'channel-guide'],
   'flow-restart': ['restart'], 'flow-reload': ['restart-reload'], 'flow-refused': ['film-refused'], 'flow-next': ['next-episode'], 'flow-guide': ['live-guide'], 'flow-expired': ['sign-in-expired'],
   'flow-late': ['late-answer'], 'flow-profile': ['profile-switch'], 'flow-cast': ['after-a-cast'], 'flow-season': ['season-change'],
   'flow-tv-signin': ['tv-sign-in'], 'flow-slow-tab': ['slow-tab'], 'flow-old-build': ['old-build'] };
