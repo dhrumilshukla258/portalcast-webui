@@ -70,10 +70,11 @@ const VideoPlayerContent: React.FC = () => {
     takePlace,
     togglePlay,
     handleWaiting,
+    handlePlaying,
+    handlePause,
     isTizen,
     streamError,
     tryAgain,
-    retry,
 
     onProviderChange,
     handleCanPlay,
@@ -182,7 +183,7 @@ const VideoPlayerContent: React.FC = () => {
     const player = playerRef.current;
     if (!player) return;
 
-    const handlePause = (event: any) => {
+    const goOnAfterPause = (event: any) => {
       // The viewer's own pause stays one.
       if (event?.request?.type === 'media-pause-request') return;
       if ((contentType === 'tv' || player.state.started) && (player.state?.waiting || player.waiting)) {
@@ -210,11 +211,11 @@ const VideoPlayerContent: React.FC = () => {
       }
     };
 
-    player.addEventListener('pause', handlePause);
+    player.addEventListener('pause', goOnAfterPause);
     player.addEventListener('stalled', handleStalled);
 
     return () => {
-      player.removeEventListener('pause', handlePause);
+      player.removeEventListener('pause', goOnAfterPause);
       player.removeEventListener('stalled', handleStalled);
     };
   }, [playerKey, contentType, playerRef]);
@@ -277,8 +278,8 @@ const VideoPlayerContent: React.FC = () => {
           onVolumeChange={handleVolumeChange}
           onTimeUpdate={handleTimeUpdate}
           onWaiting={handleWaiting}
-          onPlaying={retry.opened}
-          onPause={retry.quiet}
+          onPlaying={handlePlaying}
+          onPause={handlePause}
           onError={handleError}
           onEnded={handleEnded}
           onDoubleClick={() => {

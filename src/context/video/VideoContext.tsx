@@ -172,6 +172,10 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
     takePlace,
     togglePlay,
     handleWaiting,
+    handlePlaying,
+    handlePause,
+    handleOpened,
+    isPlaying,
     streamError,
     tryAgain,
     resetRecoveryState,
@@ -218,9 +222,9 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
   });
 
   const handleTimeUpdate = useCallback(() => {
-    if (playerRef.current?.state?.playing) retry.plays();
+    if (isPlaying()) retry.plays();
     trackProgress();
-  }, [retry, trackProgress]);
+  }, [isPlaying, retry, trackProgress]);
   // Live TV has no end, but a channel's past programme has.
   const isEndless = contentType === 'tv' && !/[?&]end_time=/.test(streamUrl ?? '');
   const handleEnded = isEndless ? handleLiveEnded : finishTitle;
@@ -305,14 +309,14 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
   const handleCanPlay = useCallback(() => {
     const player = playerRef.current;
     if (!player) return;
-    retry.opened();
+    handleOpened();
 
     const savedVolume =
       initialPlaybackState?.volume ?? user?.preferences?.volume;
     const savedMuted = initialPlaybackState?.muted ?? user?.preferences?.muted;
     if (savedVolume !== undefined) player.volume = savedVolume;
     if (savedMuted !== undefined) player.muted = savedMuted;
-  }, [initialPlaybackState, retry, user]);
+  }, [handleOpened, initialPlaybackState, user]);
 
   // Persist volume/mute changes per-user so they carry over to the next
   // title played, mirroring the videoFitMode preference sync below. Debounced
@@ -405,10 +409,11 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
       takePlace,
       togglePlay,
       handleWaiting,
+      handlePlaying,
+      handlePause,
       isTizen,
       streamError,
       tryAgain,
-      retry,
 
       streamUrl,
       rawStreamUrl,
@@ -503,10 +508,11 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
       takePlace,
       togglePlay,
       handleWaiting,
+      handlePlaying,
+      handlePause,
       isTizen,
       streamError,
       tryAgain,
-      retry,
       streamUrl,
       rawStreamUrl,
       itemId,

@@ -401,7 +401,7 @@ const streamRetry = async (t) => {
   const stream = { loaded: 0 };
   const retry = createStreamRetry({
     loaded: () => stream.loaded,
-    waiting: () => {}, plays: () => {}, again: () => seen.push('again'), giveUp: (words) => seen.push(words), stalled: () => seen.push('stalled'),
+    waiting: () => {}, opened: () => {}, plays: () => {}, again: () => seen.push('again'), giveUp: (words) => seen.push(words), stalled: () => seen.push('stalled'),
   });
   return { retry, seen, stream, pass: (ms) => t.mock.timers.tick(ms) };
 };
@@ -409,7 +409,7 @@ const streamRetry = async (t) => {
 test('a stream that opens and stops each time is opened 7 times more in a minute, then it is said', async (t) => {
   const { retry, seen, pass } = await streamRetry(t);
   retry.begin(false);
-  retry.opened();
+  retry.playing();
   const start = Date.now();
   while (seen.at(-1) !== 'over' && seen.length < 100) {
     const pause = retry.failed('over');
@@ -425,7 +425,7 @@ test('a stream that sends nothing for 30 s has failed; one that plays or is paus
   const { retry, seen, pass } = await streamRetry(t);
   retry.begin(false);
   pass(29_000);
-  retry.opened();
+  retry.playing();
   pass(60_000);
   retry.waits();
   retry.quiet();
@@ -451,7 +451,7 @@ test('a slow stream of which something comes is left alone', async (t) => {
 test('while the picture plays on: soon again, never given up; then the usual pauses', async (t) => {
   const { retry, seen, pass } = await streamRetry(t);
   retry.begin(false);
-  retry.opened();
+  retry.playing();
   const go = { inPlace: () => {}, isHeld: true, status: 404 };
   const pauses = [];
   for (let i = 0; i < 20; i += 1) {
@@ -479,7 +479,7 @@ test('a stream that goes on by itself is not replaced; one that goes on in place
   pass(0);
   retry.failed('over');
   retry.plays(); // the old picture's last word
-  retry.opened();
+  retry.playing();
   pass(5_000);
   assert.deepEqual(seen, ['again']);
   retry.failed('over', { inPlace: () => seen.push('in place') });
@@ -489,4 +489,68 @@ test('a stream that goes on by itself is not replaced; one that goes on in place
   retry.stop();
   pass(60_000);
   assert.equal(seen.length, 2);
+});
+
+test('a stream that only opens has not played: given up sooner; opened and paused for hours costs no try', async (t) => {
+  const { retry, seen, pass } = await streamRetry(t);
+  retry.begin(false);
+  const pauses = [];
+  while (pauses.at(-1) !== null && pauses.length < 20) {
+    retry.opened(false);
+    pauses.push(retry.failed('over'));
+    pass(pauses.at(-1) ?? 0);
+  }
+  assert.deepEqual(pauses, [0, 1000, 2000, 5000, 10_000, null]);
+  assert.equal(seen.at(-1), 'over');
+
+  retry.begin(false);
+  assert.equal(retry.failed('over'), 0);
+  pass(0);
+  retry.opened(true);
+  pass(3 * 3_600_000);
+  retry.playing();
+  pass(5000);
+  retry.plays();
+  assert.equal(retry.failed('over'), 1000);
+});
+
+test('a channel that ends says pause first: it goes on playing, unless the viewer had paused it', async () => {
+  const { createPlayState } = await import('../src/utils/playState.ts');
+  const says = { started: true, paused: false, playing: true };
+  const play = createPlayState(() => says);
+  play.plays();
+  Object.assign(says, { paused: true, playing: false });
+  play.paused(false);
+  play.replace(true);
+  assert.equal(play.isPaused(), false);
+  // The next player, not started yet, ends too; the viewer's choice meanwhile counts.
+  says.started = false;
+  play.replace(true);
+  assert.equal(play.isPaused(), false);
+  play.choose(true);
+  play.replace();
+  assert.equal(play.isPaused(), true);
+
+  play.begin();
+  says.started = true;
+  play.plays();
+  play.paused(true);
+  play.replace(true);
+  assert.equal(play.isPaused(), true);
+});
+
+test('a player that gave an error does not play, whatever vidstack says; the next one does', async () => {
+  const { createPlayState, isMissingCodec } = await import('../src/utils/playState.ts');
+  const play = createPlayState(() => ({ started: true, paused: false, playing: true }));
+  play.plays();
+  assert.equal(play.isPlaying(), true);
+  play.fails();
+  assert.equal(play.isPlaying(), false);
+  play.replace();
+  play.keep();
+  assert.equal(play.isPlaying(), false);
+  play.plays();
+  assert.equal(play.isPlaying(), true);
+  assert.ok(isMissingCodec('manifestIncompatibleCodecsError') && isMissingCodec('bufferIncompatibleCodecsError'));
+  assert.ok(!isMissingCodec('bufferAppendError'));
 });

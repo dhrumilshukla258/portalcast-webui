@@ -5,6 +5,7 @@ import { isHLSProvider, type MediaProviderAdapter } from '@vidstack/react';
 import { PLAYER, PLAYER_ERRORS } from '@/copy';
 import { onPageReturn } from '@/utils/pageReturn';
 import { errorWords } from '@/utils/playLink';
+import { createPlayState, isMissingCodec, UNBEGUN_TRIES } from '@/utils/playState';
 import { createStreamRetry } from '@/utils/streamTries';
 import { hlsLibraryUrl } from './hlsLibrary';
 
@@ -41,14 +42,13 @@ export function useHlsRecovery(
   const [streamError, setStreamError] = useState<string | null>(null);
   /** The viewer had it paused when it failed: it waits for them. */
   const [startsPaused, setStartsPaused] = useState(false);
-  const startsPausedNow = useRef(startsPaused);
+  const [play] = useState(() => createPlayState(() => playerRef.current?.state));
   const willStartPaused = useCallback((value: boolean) => {
-    startsPausedNow.current = value;
+    play.choose(value);
     setStartsPaused(value);
-  }, []);
+  }, [play]);
   /** The player on the page is dead or not open yet: play, pause and seek are kept for the one that comes. */
   const [isReplaced, setIsReplaced] = useState(false);
-  const isReplacedNow = useRef(false);
   /** Where the film was, or the viewer moved to since, while it is replaced (seconds). */
   const away = useRef<{ at: number; duration: number } | null>(null);
   /** The place the last player was opened at: it may fail before it got there. */
@@ -56,28 +56,26 @@ export function useHlsRecovery(
   const mediaErrorAt = useRef(-Infinity);
   /** It gave up while the picture plays on from what is loaded: said when that is used up. */
   const heldMessage = useRef<string | null>(null);
-  /** What plays has opened at least once, so it is there and this browser can play it. */
-  const hasOpened = useRef(false);
+  /** A picture came, so it is there and this browser can play it. */
+  const hasPlayed = useRef(false);
+  /** How often the browser's own player called it unplayable before that. */
+  const unbegun = useRef(0);
   /** A new link is asked for, or it gave up: further errors of the old player say nothing. */
   const deaf = useRef(false);
 
-  const isPaused = useCallback(() => {
-    const state = playerRef.current?.state;
-    return isReplacedNow.current || !state?.started ? startsPausedNow.current : !!state.paused;
-  }, [playerRef]);
-  const isPlaying = useCallback(() => !isReplacedNow.current && !!playerRef.current?.state?.playing, [playerRef]);
-  const setReplaced = useCallback((value: boolean) => {
+  const { isPaused, isPlaying } = play;
+  const setReplaced = useCallback((value: boolean, ended = false) => {
     if (value) {
-      willStartPaused(isPaused());
+      play.replace(ended);
+      setStartsPaused(play.startsPaused());
       const state = playerRef.current?.state;
       if (contentType !== 'tv' && !away.current) {
         const at = Number(state?.currentTime) || lastPlace.current;
         if (at > 0) away.current = { at, duration: Number(state?.duration) || 0 };
       }
-    }
-    isReplacedNow.current = value;
+    } else play.keep();
     setIsReplaced(value);
-  }, [contentType, isPaused, playerRef, willStartPaused]);
+  }, [contentType, play, playerRef]);
   /** For the player that comes (utils/playbackPosition.ts): where it starts. */
   const takePlace = useCallback((): number | null => {
     if (!away.current) return null;
@@ -91,16 +89,20 @@ export function useHlsRecovery(
     waiting: ({ stopped, inPlace, isHeld }) => {
       // The picture goes on from what is loaded, or is paused: nothing to say yet.
       if (isHeld || (inPlace && isPaused())) return;
-      if (!inPlace) setReplaced(true);
+      if (!inPlace) setReplaced(true, stopped);
       setRecovering(contentType === 'tv' && stopped ? PLAYER.reopening : PLAYER.tryingAgain);
     },
     again: () => setReloadTrigger((n) => n + 1),
-    plays: () => {
-      hasOpened.current = true;
+    opened: () => {
       setRecovering(null);
-      if (isReplacedNow.current) setReplaced(false);
-      // It plays: the place was taken, or is not needed as the old player went on. (Merely open, it is still to be taken.)
-      if (playerRef.current?.state?.playing) away.current = null;
+      if (play.isReplaced()) setReplaced(false);
+    },
+    plays: () => {
+      hasPlayed.current = true;
+      setRecovering(null);
+      if (play.isReplaced()) setReplaced(false);
+      // The place was taken, or is not needed as the old player went on.
+      away.current = null;
     },
     giveUp: (message) => giveUp.current(message),
     stalled: () => stalled.current(),
@@ -141,8 +143,10 @@ export function useHlsRecovery(
     deaf.current = false;
     heldMessage.current = null;
     if (!same) {
-      willStartPaused(false);
-      hasOpened.current = false;
+      play.begin();
+      setStartsPaused(false);
+      hasPlayed.current = false;
+      unbegun.current = 0;
       away.current = null;
       lastPlace.current = 0;
       mediaErrorAt.current = -Infinity;
@@ -151,7 +155,7 @@ export function useHlsRecovery(
     setRecovering(null);
     setStreamError(null);
     retry.begin(same);
-  }, [retry]);
+  }, [play, retry, setReplaced]);
 
   /** The viewer's "Try again". */
   const tryAgain = useCallback(() => {
@@ -160,6 +164,7 @@ export function useHlsRecovery(
     setStreamError(null);
     setReplaced(true);
     willStartPaused(false);
+    unbegun.current = 0;
     retry.reset();
     retry.begin(true);
     setReloadTrigger((n) => n + 1);
@@ -167,20 +172,30 @@ export function useHlsRecovery(
 
   /** Play or pause, from whichever button or key. While the player is replaced it counts for the one that comes. */
   const togglePlay = useCallback((remote: { togglePaused: () => void }) => {
-    if (!isReplacedNow.current) return remote.togglePaused();
-    if (!startsPausedNow.current) return willStartPaused(true);
+    if (!play.isReplaced()) return remote.togglePaused();
+    if (!play.startsPaused()) return willStartPaused(true);
     willStartPaused(false);
     // As on the TV apps: Play does not wait for the pause to end.
     if (!deaf.current) tryAgain();
-  }, [tryAgain, willStartPaused]);
+  }, [play, tryAgain, willStartPaused]);
 
-  /** The picture stands still: what is loaded is used up. */
-  const handleWaiting = useCallback(() => {
-    if (heldMessage.current) {
-      setStreamError(heldMessage.current);
-      heldMessage.current = null;
-    } else retry.waits();
-  }, [retry]);
+  /** The picture stands still, so what was held back is said. False: there was nothing. */
+  const sayHeld = useCallback((): boolean => {
+    if (!heldMessage.current) return false;
+    setStreamError(heldMessage.current);
+    heldMessage.current = null;
+    return true;
+  }, []);
+  const handleWaiting = useCallback(() => { if (!sayHeld()) retry.waits(); }, [retry, sayHeld]);
+  const handlePlaying = useCallback(() => {
+    retry.playing();
+    play.plays();
+  }, [play, retry]);
+  const handlePause = useCallback((event: any) => {
+    play.paused(event?.request?.type === 'media-pause-request');
+    retry.quiet();
+  }, [play, retry]);
+  const handleOpened = useCallback(() => retry.opened(isPaused()), [isPaused, retry]);
 
   // Back on the page (sleep, another app): tries made before say nothing about now.
   const failedRef = useRef(false);
@@ -207,7 +222,7 @@ export function useHlsRecovery(
     if (current.current !== mine) return true;
     if (renewed === true) {
       // From where the picture is by now.
-      if (!isReplacedNow.current) setReplaced(true);
+      if (!play.isReplaced()) setReplaced(true);
       return true;
     }
     if (renewed === 'away') {
@@ -219,7 +234,7 @@ export function useHlsRecovery(
     askingFor.current = null;
     setRecovering(null);
     return false;
-  }, [contentType, isPlaying, onLinkRefused, playerRef, retry, setReplaced, streamUrl]);
+  }, [contentType, isPlaying, onLinkRefused, play, playerRef, retry, setReplaced, streamUrl]);
   askAgain.current = async () => {
     if (!(await askAnew())) giveUp.current(wordsFor(contentType, 401));
   };
@@ -261,6 +276,14 @@ export function useHlsRecovery(
       hls?.on('hlsError', (_event: any, data: any) => {
         // What is not fatal hls.js settles itself (another quality, a gap).
         if (!data.fatal || deaf.current) return;
+        if (isMissingCodec(data.details)) {
+          // No try helps. Nor does vidstack's recoverMediaError().
+          setReplaced(true);
+          giveUp.current(PLAYER_ERRORS.unsupported);
+          hls.stopLoad();
+          hls.detachMedia();
+          return;
+        }
         if (data.type === 'mediaError') {
           // vidstack has just called recoverMediaError(), and does so each time without a pause. That is all it
           // takes for one now and then.
@@ -288,19 +311,25 @@ export function useHlsRecovery(
   const handleError = useCallback(async (event: any) => {
     const error = event?.detail || event?.error || playerRef.current?.error || playerRef.current?.state?.error;
     // A fatal hls.js error comes here too (code 1); its own listener knows more about it.
-    if (deaf.current || (hlsInstanceRef.current && error?.code === 1)) return;
+    if (hlsInstanceRef.current && error?.code === 1) return;
+    play.fails();
+    if (sayHeld() || deaf.current) return;
+    if (error?.code === 3 && !hasPlayed.current) return giveUp.current(PLAYER_ERRORS.unsupported);
     const status = Number(/\b(401|403|404|429|5\d\d)\b/.exec(errorWords(error))?.[1]) || undefined;
     if (status || hlsInstanceRef.current || error?.code === 3) return failed(status);
     // The browser's own player names no status: the link may have been refused, so a new one is tried, once.
     if (retry.mayAskAnew() && (await askAnew())) return;
-    // One that never began (4) is not there, or in a format this browser cannot play.
-    await failed(undefined, undefined, error?.code === 4 && !hasOpened.current ? wordsFor(contentType, 404) : undefined);
-  }, [askAnew, contentType, failed, playerRef, retry]);
+    if (error?.code !== 4 || hasPlayed.current) return failed();
+    // It never began: not there, or in a format this browser cannot play. More tries would not tell.
+    unbegun.current += 1;
+    if (unbegun.current > UNBEGUN_TRIES) return giveUp.current(wordsFor(contentType, 404));
+    await failed(undefined, undefined, wordsFor(contentType, 404));
+  }, [askAnew, contentType, failed, play, playerRef, retry, sayHeld]);
 
   /** Live TV ended by itself. */
   const handleLiveEnded = useCallback(() => {
-    if (!deaf.current) retry.failed(PLAYER_ERRORS.keepsStopping, { stopped: true });
-  }, [retry]);
+    if (!sayHeld() && !deaf.current) retry.failed(PLAYER_ERRORS.keepsStopping, { stopped: true });
+  }, [retry, sayHeld]);
 
   return {
     reloadTrigger,
@@ -312,6 +341,10 @@ export function useHlsRecovery(
     takePlace,
     togglePlay,
     handleWaiting,
+    handlePlaying,
+    handlePause,
+    handleOpened,
+    isPlaying,
     streamError,
     tryAgain,
     resetRecoveryState,

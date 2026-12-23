@@ -55,6 +55,11 @@ export function createStreamTries() {
       hasPlayed = false;
     },
     plays,
+    /** It opened and the viewer has it paused: that time is not spent on trying. */
+    rests: (now: number): void => {
+      if (failedAt !== null) spent += now - failedAt;
+      failedAt = null;
+    },
     /**
      * It failed, ended or stalled: how long until it is opened again; null: give up. `isHeld`: the picture plays on
      * from what is loaded; it is never given up then, and counts for little.
@@ -106,6 +111,8 @@ export function createStreamRetry(on: {
   /** It is opened again in a moment. */
   waiting: (how: FailedHow) => void;
   again: () => void;
+  /** It is open; whether a picture comes is not known yet. */
+  opened: () => void;
   plays: () => void;
   giveUp: (message: string) => void;
   stalled: () => void;
@@ -179,8 +186,16 @@ export function createStreamRetry(on: {
       }, pause);
       return pause;
     },
-    /** It opened or began to play: what was going to replace it is not needed. */
-    opened: (): void => {
+    /** It opened (an HLS stream as soon as its playlist came): not yet a picture, so not yet played. */
+    opened: (isPaused: boolean): void => {
+      // The last player's: another one is coming.
+      if (pending !== undefined && !pendingInPlace) return;
+      quiet();
+      if (isPaused) tries.rests(now());
+      on.opened();
+    },
+    /** The picture moves: what was going to replace it is not needed. */
+    playing: (): void => {
       quiet();
       if (pending !== undefined && !pendingInPlace) {
         clearTimeout(pending);

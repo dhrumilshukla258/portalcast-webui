@@ -2,7 +2,6 @@
 import { createContext, type RefObject } from 'react';
 import type { VideoFitMode, SeekOverlayData } from '@/types';
 import type { MediaProviderAdapter } from '@vidstack/react';
-import type { createStreamRetry } from '@/utils/streamTries';
 
 export interface VideoContextType {
   // --- Refs ---
@@ -45,11 +44,12 @@ export interface VideoContextType {
   takePlace: () => number | null;
   togglePlay: (remote: { togglePaused: () => void }) => void;
   handleWaiting: () => void;
+  handlePlaying: () => void;
+  handlePause: (event: unknown) => void;
   isTizen: boolean;
   /** Why it gave up; the panel offers `tryAgain`. */
   streamError: string | null;
   tryAgain: () => void;
-  retry: Pick<ReturnType<typeof createStreamRetry>, 'opened' | 'quiet'>;
 
   // --- Data / Props ---
   streamUrl?: string | null;

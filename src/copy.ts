@@ -27,6 +27,8 @@ export const PLAYER_ERRORS = {
   rateLimited: 'Server is rate limiting, retrying…',
   /** The same once it gave up. */
   tooManyRequests: 'The server is getting too many requests. Try again in a minute.',
+  /** A codec or container this browser does not have (the Apple TV app has its own words for its player). */
+  unsupported: "This browser can't play this format.",
   keepsStopping: 'This channel keeps stopping. Try again later.',
   authExpired: (status: number) => `Stream authorization expired (HTTP ${status})`,
   /** The provider could not start the stream; `status` is its HTTP code when known. */
