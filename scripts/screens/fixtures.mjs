@@ -235,8 +235,8 @@ function api(method, p, q, body, ctx) {
     const type = q.type === 'movie' || q.type === 'series' ? q.type : undefined;
     return json({
       rows: [
-        { key: 'popular', kind: 'popular', title: 'Popular this week', data: [...(S.profile ? [PROFILE_CARDS[S.profile - 1]] : []), ...byType(type)].slice(0, 8) },
-        { key: 'picks', kind: 'picks', title: 'Picked for you', data: byType(type).slice().reverse().slice(0, 8) },
+        { key: 'popular', kind: 'popular', title: 'Popular this week', data: byType(type).slice(0, 8) },
+        { key: 'picks', kind: 'picks', title: 'Picked for you', data: [...(S.profile ? [PROFILE_CARDS[S.profile - 1]] : []), ...byType(type).slice().reverse()].slice(0, 8) },
       ],
       genreOrder: ['Drama', 'Comedy'],
     });

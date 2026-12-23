@@ -580,7 +580,8 @@ async function openChannels(p) {
   if (!(await p.ev(`__t.waitUntil(${JSON.stringify(seen)}, ${scaled(4000)})`, true))) await p.click('Live TV', 'Live TV');
   await p.waitFor('Live TV view', seen);
   // The first view names programmes (phones: categories); the channels' own names are under All Channels.
-  if (!(await p.ev(`__t.text(${JSON.stringify(SIGNS.channel)})`))) await p.click('All Channels', { text: 'All Chann', has: true });
+  // Always pressed: the list can show for a moment before the guide comes and What's On takes its place.
+  if (!p.v.tv) await p.click('All Channels', { text: 'All Chann', has: true });
   await p.waitFor('the channel list', `__t.text(${JSON.stringify(SIGNS.channel)})`);
 }
 async function toLive(p) {
@@ -838,11 +839,18 @@ const FLOW_SESSIONS = {
       // Two hours later the page is looked at again: Home is asked for anew, and stays where it was scrolled to.
       S.profile = 3;
       const pane = `document.getElementById('app-content-scroll')`;
-      const at = await p.ev(`(${pane}.scrollTop = 150, ${pane}.scrollTop)`);
+      // On a TV the remote does that: it is on the second row's first title, which then leaves the row.
+      if (p.v.tv) {
+        await p.key('ArrowDown', KEYS.ArrowDown);
+        await p.waitFor('the second row at the top', `${pane}.scrollTop > 50`, 3000);
+        await sleep(600);
+      } else await p.ev(`${pane}.scrollTop = 150`);
+      const at = await p.ev(`${pane}.scrollTop`);
       await p.ev(`(function(){var now=Date.now;Date.now=function(){return now.call(Date)+7200000;};document.dispatchEvent(new Event('visibilitychange'));})()`);
       await p.waitFor('a new title after two hours', has(3), 5000);
+      await sleep(500); // a jump would be under way
       const now = await p.ev(`${pane}.scrollTop`);
-      if (now !== at) throw new Error(`Home jumped from ${at} to ${now}`);
+      if (Math.abs(now - at) > 1) throw new Error(`Home jumped from ${at} to ${now}`);
       const shown = has(3);
       S.homeDown = true;
       const asks = S.homeAsks;

@@ -15,6 +15,7 @@ Both browsing systems stand down while a stream is open (`streamUrl` set). Both 
 
 `useTVFocus` starts `TvRemote` through `useTvRemote(isTvApp(), ...)`. It adds the `tv` class to `<html>`, listens for `keydown`/`keyup`, and follows the Android TV app's behaviour (see `docs/design-system.md`, Navigation).
 
+- When a row comes anew without the focused card, the focus takes the card now in its place, so the page does not move; only without that row it goes to where the screen starts. Rows key their cards by title (`MediaCardRow.tsx`), so a card that only moved keeps the focus.
 - Arrows go to the nearest focusable element in that direction on screen (distance along the direction plus misalignment across it). A held arrow moves at most once per 70 ms.
 - Optional markup:
   - `data-tv-group`: a row, the tabs or the chips. Entering it from outside lands on the element last focused in it, else its `data-active="true"` element, else the nearest (the chips row starts at its first chip).

@@ -198,6 +198,15 @@ const MediaCardRow: React.FC<MediaCardRowProps> = ({
     );
   }
 
+  // By title, so a card keeps its element (and the remote's focus) when the row comes anew in another order.
+  const ids = new Set<string>();
+  const keyOf = (id: unknown, index: number) => {
+    const key = String(id);
+    if (ids.has(key)) return `${key}-${index}`;
+    ids.add(key);
+    return key;
+  };
+
   return (
     <div className={TV ? `relative ${TV_ROW}` : 'content-transition group/row relative mb-6 px-2 sm:mb-8 sm:px-0'} data-tv-section="">
       <h2 className={TV ? TV_TITLE : 'mb-2 text-left text-lg font-bold text-white sm:mb-4 sm:text-2xl'}>
@@ -235,7 +244,7 @@ const MediaCardRow: React.FC<MediaCardRowProps> = ({
             those grids' className) — fixed px widths here previously meant
             these row tiles rendered a different size than the grid ones. */}
         {items.map((item, index) => (
-          <div key={`${item.id}-${index}`} className={`shrink-0 ${widths}`}>
+          <div key={keyOf(item.id, index)} className={`shrink-0 ${widths}`}>
             {renderItem ? renderItem(item, index) : (
               <MediaCard item={item} onClick={onClick} isLoading={loadingItemId === item.id} posterOnlyOnPhone />
             )}

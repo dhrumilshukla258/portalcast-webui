@@ -87,6 +87,9 @@ export class TvRemote {
   private checkQueued = false;
   /** Focus was placed by the app (a screen opening), not moved by the viewer yet. */
   private placed = false;
+  /** The row or list the focused element is in, and its place there. */
+  private group: HTMLElement | null = null;
+  private place = 0;
 
   private opts: TvRemoteOptions;
 
@@ -148,11 +151,21 @@ export class TvRemote {
       }
     }
     if (!this.current || !this.current.isConnected || !visible(this.current) || (scope !== document && !(scope as Element).contains(this.current))) {
-      this.land(scope);
+      if (this.placed || !this.stayInGroup(scope)) this.land(scope);
     } else if (this.placed) {
       // Still where the screen started while its content loads: move to the content when it comes.
       this.land(scope);
     }
+  }
+
+  /** The focused card left its row (the row came anew): the one now in its place, so the page stays where it is. */
+  private stayInGroup(scope: ParentNode): boolean {
+    const group = this.group;
+    if (!group || !group.isConnected || (this.current && this.current.isConnected) || !scope.contains(group)) return false;
+    const all = focusablesIn(group);
+    if (!all.length) return false;
+    this.focus(all[Math.min(this.place, all.length - 1)], { scroll: true });
+    return true;
   }
 
   /** Where a screen or layer starts: its default element, else the first one outside the header. */
@@ -180,6 +193,8 @@ export class TvRemote {
     } else {
       el.focus({ preventScroll: true });
     }
+    this.group = el.parentElement?.closest<HTMLElement>('[data-tv-group]') ?? null;
+    this.place = this.group ? Array.from(this.group.querySelectorAll('[data-focusable="true"]')).indexOf(el) : 0;
     for (let g = el.parentElement?.closest('[data-tv-group]'); g; g = g.parentElement?.closest('[data-tv-group]')) this.memory.set(g, el);
     if (scroll) this.reveal(el);
     if (this.tabTimer) { clearTimeout(this.tabTimer); this.tabTimer = null; }
