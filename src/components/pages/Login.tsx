@@ -4,7 +4,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { api } from '@/api/client';
 import { useNavigate, useSearchParams } from '@/router';
 import { useAuth } from '@/context/AuthContext';
-import { toast } from 'react-toastify';
+import { toast } from '@/toast';
 import { Loader2, RefreshCw, KeyRound, Mail, ShieldAlert, User } from 'lucide-react';
 import { isTvApp } from '@/utils/helpers';
 import { PasswordStrengthChecklist } from '@/components/molecules/PasswordStrengthChecklist';

@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { toast } from 'react-toastify';
+import { toast } from '@/toast';
 import { isHLSProvider, type MediaProviderAdapter } from '@vidstack/react';
 import { PLAYER, PLAYER_ERRORS } from '@/copy';
 import { onPageReturn } from '@/utils/pageReturn';

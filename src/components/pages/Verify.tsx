@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useSearchParams } from '@/router';
 import { useAuth } from '@/context/AuthContext';
 import { api } from '@/api/client';
-import { toast } from 'react-toastify';
+import { toast } from '@/toast';
 import { KeyRound, Loader2, CheckCircle2, ShieldAlert } from 'lucide-react';
 
 export default function Verify() {

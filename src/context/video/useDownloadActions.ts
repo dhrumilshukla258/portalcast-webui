@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useCallback, useState } from 'react';
-import { toast } from 'react-toastify';
+import { toast } from '@/toast';
 import { URL_PATHS } from '@/api/config';
 import { getDownloadLink } from '@/api/endpoints/downloads';
 

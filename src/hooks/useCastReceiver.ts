@@ -1,6 +1,6 @@
 import { useContext, useEffect, useState } from 'react';
 import { LiveSocketContext } from '@/context/useSocket';
-import { toast } from 'react-toastify';
+import { toast } from '@/toast';
 import type { MediaItem } from '@/types';
 import type { PlaybackInfo } from '@/context/SocketContextTypes';
 

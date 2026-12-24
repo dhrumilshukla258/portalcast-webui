@@ -9,7 +9,7 @@ import {
 } from '@vidstack/react';
 import { ChevronRightIcon, CheckIcon, ChevronLeftIcon, X, ExternalLink } from 'lucide-react';
 import { FaChromecast } from 'react-icons/fa';
-import { toast } from 'react-toastify';
+import { toast } from '@/toast';
 import { absoluteStreamUrl, externalChoices, playlistFile, playlistName, type ExternalChoice } from '@/utils/externalPlayer';
 import { noteTrack } from '@/utils/trackChoice';
 import { subtitleDownloads, subtitleFailureText } from '@/utils/subtitleDownload';

@@ -1,7 +1,7 @@
 import { readSnapshot, saveSnapshot } from '@/utils/startSnapshot';
 import { useState, useCallback, useRef, useEffect } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
-import { toast } from 'react-toastify';
+import { toast } from '@/toast';
 import { fetchSports } from '@/utils/sportsCache';
 import { useAuth } from '@/context/AuthContext';
 import { getProviderKey } from '@/api/endpoints/provider';

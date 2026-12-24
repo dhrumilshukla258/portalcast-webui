@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { toast } from 'react-toastify';
+import { toast } from '@/toast';
 import { X, Upload, RotateCcw, Check } from 'lucide-react';
 import { api } from '@/api/client';
 import Dialog from '@/components/ui/Dialog';

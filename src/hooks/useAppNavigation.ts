@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 import { useState, useCallback, useRef, useEffect } from 'react';
-import { toast } from 'react-toastify';
+import { toast } from '@/toast';
 import { useAuth } from '@/context/AuthContext';
 import { getMedia } from '@/api/endpoints/movies';
 import { getMovieUrl } from '@/api/endpoints/movies';

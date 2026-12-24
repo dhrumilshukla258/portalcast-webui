@@ -1,5 +1,5 @@
 import React from 'react';
-import { toast } from 'react-toastify';
+import { toast } from '@/toast';
 import { Layout, RefreshCw } from 'lucide-react';
 import type { Config, Group } from '@/hooks/useConfigTabActions';
 

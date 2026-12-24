@@ -991,6 +991,21 @@ const FLOW_SESSIONS = {
       await at('#/home');
     });
   },
+  // A message (src/toast.ts) goes away by itself, in every theme: its timer bar ends it, also where no bar is drawn.
+  'flow-toast': async (p) => {
+    if (p.v.tv) return; // signs in by code; the message is the same part
+    await p.open(false);
+    await flow(p, 'message', async () => {
+      for (const theme of ['classic', 'minimal', 'console']) {
+        await p.ev(`window.__before = true; localStorage.setItem('theme', '${theme}'); location.hash = '#/login'; location.reload()`);
+        await p.waitFor(`the sign-in in ${theme}`, `!window.__before && document.documentElement.getAttribute('data-theme') === '${theme}' && !!document.querySelector('input[type="password"]')`, 6000);
+        await p.ev(`document.querySelector('form').noValidate = true`);
+        await p.click('submit button', { sel: 'form button[type="submit"]' });
+        await p.waitFor(`the message in ${theme}`, `__t.has({sel:'.ui-toast--error'})`);
+        await p.waitFor(`the message gone by itself in ${theme}`, `!document.querySelector('.ui-toast')`, 9000);
+      }
+    });
+  },
   // Search is pressed before its file is there: Home stays until it is, and the pressed tab keeps the focus,
   // also when a new first row comes to Home meanwhile (a TV starts on the first row until the viewer chooses).
   'flow-slow-tab': async (p) => {
@@ -1069,7 +1084,7 @@ Object.assign(SESSIONS, FLOW_SESSIONS);
 
 const SCREEN_NAMES = { signin: ['signin'], browse: ['home', 'movies', 'film', 'series', 'live', 'sports', 'search', 'mylist', 'filters'], player: ['player'], admin: ['admin', 'admin-notices', 'settings', 'channel-guide'],
   'flow-restart': ['restart'], 'flow-reload': ['restart-reload'], 'flow-refused': ['film-refused'], 'flow-next': ['next-episode'], 'flow-guide': ['live-guide'], 'flow-gone': ['channel-gone'], 'flow-expired': ['sign-in-expired'],
-  'flow-late': ['late-answer'], 'flow-profile': ['profile-switch'], 'flow-cast': ['after-a-cast'], 'flow-season': ['season-change'], 'flow-pages': ['pages'],
+  'flow-late': ['late-answer'], 'flow-profile': ['profile-switch'], 'flow-cast': ['after-a-cast'], 'flow-season': ['season-change'], 'flow-pages': ['pages'], 'flow-toast': ['message'],
   'flow-tv-signin': ['tv-sign-in'], 'flow-slow-tab': ['slow-tab'], 'flow-old-build': ['old-build'] };
 const FLOW_SIZES = ['390x844', '1366x768', 'tv-1920x1080'];
 const isFlow = (session) => session.startsWith('flow-');

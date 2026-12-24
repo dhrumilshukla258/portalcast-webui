@@ -125,7 +125,7 @@
     --ui-toast-error: var(--color-red-500);
     --ui-toast-info: #3b82f6;
     --ui-toast-progress: linear-gradient(90deg, #3b82f6, #8b5cf6);
-    --ui-toast-progress-display: block;
+    --ui-toast-progress-opacity: 1;
     /* Glass (.ui-glass): bars and menus over the content. Classic: no blur. */
     --ui-glass-bg: rgb(11 17 32 / 0.95);
     --ui-glass-blur: none;
@@ -742,19 +742,29 @@ html[data-theme='classic'] .ui-selected-episode {
   .ui-dialog-backdrop, .ui-dialog { animation: none; }
 }
 
-/* Notifications (Toaster.tsx, react-toastify underneath): the card from --ui-toast-* tokens.
-   The components layer outranks react-toastify's own stylesheet. */
+/* Notifications (Toaster.tsx): the card from --ui-toast-* tokens. The icon and timer colours
+   per kind (--ui-toast-mark) are the same in every theme; info's timer is the theme's. The time a
+   card stays is its timer bar's animation: a theme without the bar makes it clear, never
+   `display: none`: the animation would not end and the card would stay. */
 @layer components {
   .ui-toaster {
-    --toastify-color-success: var(--ui-toast-success);
-    --toastify-color-error: var(--ui-toast-error);
-    --toastify-color-info: var(--ui-toast-info);
-    --toastify-toast-min-height: 60px;
-    --toastify-z-index: 9999;
-    --toastify-font-family: inherit;
+    position: fixed;
+    z-index: 9999;
+    right: max(16px, env(safe-area-inset-right));
+    bottom: max(16px, env(safe-area-inset-bottom));
+    width: 320px;
+    color: #fff;
+  }
+  @media only screen and (max-width: 480px) {
+    .ui-toaster {
+      width: 100vw;
+      left: env(safe-area-inset-left);
+      bottom: env(safe-area-inset-bottom);
+    }
   }
   .ui-toast {
     --ui-toast-accent: var(--ui-toast-info);
+    --ui-toast-mark: #3498db;
     position: relative;
     display: flex;
     justify-content: space-between;
@@ -773,8 +783,9 @@ html[data-theme='classic'] .ui-selected-episode {
     -webkit-backdrop-filter: var(--ui-toast-blur);
     backdrop-filter: var(--ui-toast-blur);
   }
-  .ui-toast--success { --ui-toast-accent: var(--ui-toast-success); }
-  .ui-toast--error { --ui-toast-accent: var(--ui-toast-error); }
+  .ui-toast--success { --ui-toast-accent: var(--ui-toast-success); --ui-toast-mark: #07bc0c; }
+  .ui-toast--error { --ui-toast-accent: var(--ui-toast-error); --ui-toast-mark: #e74c3c; }
+  .ui-toast--warning { --ui-toast-mark: #f1c40f; }
   .ui-toast-body {
     display: flex;
     align-items: flex-start;
@@ -784,11 +795,82 @@ html[data-theme='classic'] .ui-selected-episode {
     font-size: var(--text-sm);
     font-weight: 500;
   }
-  .ui-toast .Toastify__progress-bar--wrp,
-  .ui-toast .Toastify__progress-bar { display: var(--ui-toast-progress-display); }
-  .ui-toast .Toastify__progress-bar--info { background: var(--ui-toast-progress); }
-  .ui-toast .Toastify__close-button { margin: 10px 5px 0 0; color: var(--color-fg-subtle); opacity: 0.8; }
-  .ui-toast .Toastify__close-button:hover { color: var(--color-fg); opacity: 1; }
+  .ui-toast-icon {
+    display: flex;
+    flex-shrink: 0;
+    width: 20px;
+    fill: var(--ui-toast-mark);
+    animation: ui-toast-zoom-in 0.3s both;
+  }
+  .ui-toast-close {
+    align-self: flex-start;
+    z-index: 1;
+    margin: 10px 5px 0 0;
+    border: none;
+    outline: none;
+    background: transparent;
+    color: var(--color-fg-subtle);
+    cursor: pointer;
+    opacity: 0.8;
+    transition: 0.3s ease;
+  }
+  .ui-toast-close:hover { color: var(--color-fg); opacity: 1; }
+  .ui-toast-close > svg { width: 14px; height: 16px; fill: currentColor; }
+  .ui-toast-progress {
+    opacity: var(--ui-toast-progress-opacity);
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: 5px;
+    border-bottom-left-radius: 6px;
+  }
+  .ui-toast-progress > * { width: 100%; height: 100%; background: var(--ui-toast-mark); }
+  .ui-toast--info .ui-toast-progress > * { background: var(--ui-toast-progress); }
+  .ui-toast-progress-bg { opacity: 0.2; }
+  .ui-toast-progress-bar {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    z-index: 9999;
+    border-bottom-left-radius: 6px;
+    opacity: 0.7;
+    transform-origin: left;
+    animation: ui-toast-time linear forwards;
+  }
+  /* Coming and going (Toaster.tsx adds these). */
+  .ui-toast-move { animation-duration: 0.5s; animation-fill-mode: both; }
+  .ui-toast--bounce-in { animation-name: ui-toast-bounce-in; }
+  .ui-toast--bounce-out { animation-name: ui-toast-bounce-out; }
+  .ui-toast--slide-in { animation-name: ui-toast-slide-in; }
+  .ui-toast--slide-out { animation-name: ui-toast-slide-out; animation-duration: 0.3s; animation-timing-function: ease-in; }
+}
+@keyframes ui-toast-time {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+@keyframes ui-toast-zoom-in {
+  from { opacity: 0; transform: scale3d(0.3, 0.3, 0.3); }
+  50% { opacity: 1; }
+}
+@keyframes ui-toast-bounce-in {
+  from, 60%, 75%, 90%, to { animation-timing-function: cubic-bezier(0.215, 0.61, 0.355, 1); }
+  from { opacity: 0; transform: translate3d(3000px, 0, 0); }
+  60% { opacity: 1; transform: translate3d(-25px, 0, 0); }
+  75% { transform: translate3d(10px, 0, 0); }
+  90% { transform: translate3d(-5px, 0, 0); }
+  to { transform: none; }
+}
+@keyframes ui-toast-bounce-out {
+  20% { opacity: 1; }
+  to { opacity: 0; }
+}
+@keyframes ui-toast-slide-in {
+  from { transform: translate3d(110%, 0, 0); visibility: visible; }
+  to { transform: none; }
+}
+@keyframes ui-toast-slide-out {
+  to { visibility: hidden; }
 }
 
 /* Activity indicator (ActivityIndicator.tsx): 1em square, spokes from the centre out. The

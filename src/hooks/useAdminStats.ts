@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useVisiblePoll } from '@/hooks/useVisiblePoll';
-import { toast } from 'react-toastify';
+import { toast } from '@/toast';
 import { api } from '@/api/client';
 import { useSocket } from '@/context/useSocket';
 import { useAuth } from '@/context/AuthContext';
