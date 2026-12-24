@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { playbackPositionStorage } from '../src/utils/playbackPosition.ts';
+import { liveStorage, playbackPositionStorage } from '../src/utils/playbackPosition.ts';
 
 test('a resume or cast position takes precedence and survives a provider reload', async () => {
   const storage = playbackPositionStorage(42, () => assert.fail('position was already supplied'));
@@ -27,4 +27,17 @@ test('a missing position waits for saved progress and a failed lookup starts at 
   assert.equal(await time, 36);
   const offline = playbackPositionStorage(undefined, async () => { throw Error('offline'); });
   assert.equal(await offline.getTime(), 0);
+});
+
+test('a video starts with the sound chosen, asked anew each time; without a choice the player decides', async () => {
+  let sound = {};
+  for (const storage of [liveStorage(() => sound), playbackPositionStorage(0, async () => 0, undefined, () => sound)]) {
+    sound = {};
+    assert.equal(await storage.getVolume(), null);
+    assert.equal(await storage.getMuted(), null);
+    sound = { volume: 0, muted: true };
+    assert.equal(await storage.getVolume(), 0);
+    assert.equal(await storage.getMuted(), true);
+  }
+  assert.equal(await liveStorage(() => sound).getTime(), null);
 });

@@ -179,12 +179,12 @@ Known limits of esbuild: code splitting is marked "work in progress" with an imp
   | Events | provider change, can play, autoplay refused, volume, time, waiting, playing, pause, error, ended; listeners also for `play`, `pause`, `stalled` |
   | Player | `play()`, `pause()`, `currentTime`, `duration`, `volume`, `muted`, `playbackRate`, `textTracks`, `audioTracks` |
   | Provider | `type`, `library`, `config`, `onInstance`, `appendSource`, `removeSource` (`useHlsRecovery.ts`) |
-  | Storage | the start position and saving it; no volume, language or quality |
+  | Storage | the start position and saving it, volume and mute at the start; no language or quality |
   | Page marks | `data-started`, `data-autoplay-error`, `data-stream-type`, `data-controls`, `data-fullscreen`, `data-part="cue"`, `--slider-fill`, `--slider-progress` |
   | Not used | picture in picture, an AirPlay button, thumbnails, chapters, layouts, keyboard shortcuts, YouTube, Vimeo, DASH, audio gain, caption regions |
 
 - **What differs on purpose:** the words of a subtitle go in as text, never as HTML; a quality picked while Auto already plays it is held; the player also starts in a hidden tab; Google Cast gets the full address of the stream; caption boxes are not placed by the file (neither are they with the old player, whose CSS for it is not loaded).
-- **Known in both players:** the volume and mute kept for the account are set at can-play and then overwritten with full volume (vidstack does that because `playbackPositionStorage` names no volume; the new player does the same to stay equal). The fix is to let the storage answer with them.
+- **Volume:** a player asks its storage for volume and mute when a video is ready, and starts at full volume without an answer; so Live TV has a storage too (`liveStorage`).
 - **Checks so far:** `tests/ownPlayer.test.mjs` (events and their order, old sources, clean-up, with an invented video and hls.js), `tests/cues.test.mjs`; every screen test that plays video also runs with the new player (`-new`).
 - **Parity, still to do:** a recorded list of player events per case, old against new; real streams on LG, Samsung, iPhone, Android and desktop; 4 h of live TV without a stall that the old player does not have.
 - **Done when:** time to first frame and heap are no worse, and the player file is under 40 KB gzip without hls.js (*estimate*, from 123).

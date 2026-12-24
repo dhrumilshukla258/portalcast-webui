@@ -178,13 +178,13 @@ export class MediaEngine implements Engine {
 
   /** `timeupdate` comes four times a second: too coarse for subtitles. */
   #tick = (): void => {
+    this.#frame = requestAnimationFrame(this.#tick); // first: a fault while drawing must not stop the clock
     const time = this.video.currentTime;
     const isSettling = isSafari && time - this.#seekedTo < SAFARI_SETTLE_S;
     if (!isSettling && time !== this.#lastTime) {
       this.#lastTime = time;
       this.host.time(time);
     }
-    this.#frame = requestAnimationFrame(this.#tick);
   };
 
   #seeked(): void {

@@ -56,6 +56,6 @@ function parseBlocks(lines: string[], isSrt: boolean): Cue[] {
 /** `type`: the file's kind or its content type (`srt`, `text/x-ssa`); WebVTT when it says neither. */
 export async function parseCues(text: string, type: string): Promise<Cue[]> {
   const lines = linesOf(text);
-  const cues = /\b(ssa|ass)\b/.test(type) ? (await import('./ssa.ts')).parseSsa(lines) : parseBlocks(lines, /\b(srt|subrip)\b/.test(type));
+  const cues = /\b(ssa|ass)\b/.test(type) ? (await import('./ownSsa.ts')).parseSsa(lines) : parseBlocks(lines, /\b(srt|subrip)\b/.test(type));
   return cues.sort((a, b) => a.startTime - b.startTime || a.endTime - b.endTime);
 }

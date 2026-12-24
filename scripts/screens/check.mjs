@@ -592,6 +592,13 @@ async function waitVideo(p, S, name, cond, ms) {
     throw new Error(`${e.message} | video: ${await videoState(p)} | media asked: ${S.proxy.map((x) => `${x.t}@${x.from}`).join(' ') || 'none'}`);
   }
 }
+/** The account's volume (fixtures.mjs USER): each video starts with it, and nothing else is saved over it. */
+async function soundIsKept(p, S) {
+  await sleep(700); // a changed volume is saved after half a second
+  const volume = await p.ev(`${VIDEO}.volume`);
+  const saved = S.saved.filter((x) => x.volume !== undefined).map((x) => x.volume);
+  if (volume !== USER.preferences.volume || saved.length) throw new Error(`the video plays at volume ${volume}, not the account's ${USER.preferences.volume}; saved: ${saved.join(', ') || 'none'}`);
+}
 /** One flow: its result row and picture, like a screen's. Never throws. */
 async function flow(p, name, run) {
   name = nameOf(p, name);
@@ -689,6 +696,7 @@ const FLOW_SESSIONS = {
       restartServer(p.ctx);
       await pressChannel(p, SIGNS.channel);
       await playsNewLink(p, S, 'g1c1');
+      await soundIsKept(p, S);
     });
   },
   // The same after a reload, with the old list still kept in the browser: the new list comes slowly
@@ -749,6 +757,7 @@ const FLOW_SESSIONS = {
       if (!(await p.ev(`__t.clickDeep(${JSON.stringify(SIGNS.episode)})`))) throw new Error('cannot press the first episode');
       if (!(await p.ev(`__t.waitUntil(${JSON.stringify(`!!${VIDEO}`)}, ${scaled(2500)})`, true))) await p.click('Play', { sel: 'button', text: 'Play', has: true });
       await waitVideo(p, S, 'the episode plays', VIDEO_PLAYING, 10000);
+      await soundIsKept(p, S);
       await p.ev(`${VIDEO}.currentTime = 31`);
       await p.waitFor('the button for the next episode', `__t.has({sel:'button',text:'Next episode',has:true})`, 5000);
       await p.ev(`(function(){var v=${VIDEO};v.currentTime=v.duration-0.4;})()`);

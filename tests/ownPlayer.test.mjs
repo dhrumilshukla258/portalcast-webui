@@ -51,6 +51,7 @@ const { keyTarget, jumpTarget } = await import('../src/player/own/seekBar.ts');
 const { clockText, spokenTime } = await import('../src/player/own/clock.ts');
 
 const sleep = (ms = 5) => new Promise((resolve) => setTimeout(resolve, ms));
+const sounds = (volume = null, muted = null) => ({ getVolume: async () => volume, getMuted: async () => muted });
 const FILM = { src: '/film', type: 'video/mp4' };
 const HLS = { src: '/a.m3u8', type: 'application/x-mpegurl' };
 const HEARD = ['can-play', 'play', 'playing', 'pause', 'waiting', 'ended', 'error', 'auto-play-fail'];
@@ -149,15 +150,16 @@ test('autoplay is refused, by the browser or by a device that wants less motion'
 });
 
 test('the kept place is sought before it plays; a late answer for an old source does nothing', async () => {
-  const { video } = start(FILM, { storage: { getTime: async () => 42 } });
+  const { video } = start(FILM, { storage: { getTime: async () => 42, ...sounds(0.4, true) } });
   await sleep();
   const order = [];
   video.play = async () => { order.push(`play at ${video.currentTime}`); };
   await ready(video);
   assert.deepEqual(order, ['play at 42']);
+  assert.deepEqual([video.volume, video.muted], [0.4, true]);
 
   let answer;
-  const late = start(FILM, { storage: { getTime: () => new Promise((resolve) => { answer = resolve; }) } });
+  const late = start(FILM, { storage: { getTime: () => new Promise((resolve) => { answer = resolve; }), ...sounds() } });
   await sleep();
   await ready(late.video);
   late.player.setSource({ ...FILM, src: '/other' });

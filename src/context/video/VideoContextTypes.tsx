@@ -2,6 +2,7 @@
 import { createContext, type RefObject } from 'react';
 import type { VideoFitMode, SeekOverlayData } from '@/types';
 import type { MediaProviderAdapter } from '@/player/types';
+import type { Sound } from '@/utils/playbackPosition';
 
 export interface VideoContextType {
   // --- Refs ---
@@ -42,6 +43,8 @@ export interface VideoContextType {
   /** The player is dead or not open yet; play, pause and seek count for the one that comes. */
   isReplaced: boolean;
   takePlace: () => number | null;
+  /** The volume and mute a video starts with. */
+  sound: () => Sound;
   togglePlay: (remote: { togglePaused: () => void }) => void;
   handleWaiting: () => void;
   handlePlaying: () => void;

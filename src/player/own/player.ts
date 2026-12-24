@@ -308,12 +308,13 @@ export class OwnPlayer extends Emitter implements PlayerLike {
     const resume = this.#resume;
     this.#resume = null;
     const kept = resume ? resume.time : await this.props.storage?.getTime();
+    const volume = await this.props.storage?.getVolume();
+    const muted = await this.props.storage?.getMuted();
     // Another source by now, or it was closed.
     if (this.engine !== engine) return;
-    // As vidstack: every video starts at full volume, whatever was set at can-play.
     if (!state.isCasting) {
-      engine.setVolume(1);
-      engine.setMuted(false);
+      engine.setVolume(volume ?? 1);
+      engine.setMuted(!!muted);
       if (kept && kept > 0) engine.seek(kept);
     }
     if (resume ? !resume.paused : !state.started && this.props.autoplay) {

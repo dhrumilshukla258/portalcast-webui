@@ -4,7 +4,10 @@ const ELEMENT: Record<string, string> = { c: 'span', i: 'i', b: 'b', u: 'u', rub
 const ENTITY: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", '#039': "'", nbsp: '\u00A0', lrm: '\u200E', rlm: '\u200F' };
 const COLOURS = ['white', 'lime', 'cyan', 'red', 'yellow', 'magenta', 'blue', 'black'];
 
-const words = (text: string): string => text.replace(/&(#?\w+);/g, (all, name: string) => ENTITY[name] ?? all);
+// Own names only: `constructor` is in every object.
+const has = (list: Record<string, string>, name: string) => Object.prototype.hasOwnProperty.call(list, name);
+
+const words = (text: string): string => text.replace(/&(#?\w+);/g, (all, name: string) => (has(ENTITY, name) ? ENTITY[name] : all));
 
 export function cueNodes(text: string, page: Pick<Document, 'createElement' | 'createTextNode' | 'createDocumentFragment'> = document): DocumentFragment {
   const root = page.createDocumentFragment();
@@ -19,7 +22,7 @@ export function cueNodes(text: string, page: Pick<Document, 'createElement' | 'c
       continue;
     }
     const [, end, name, classes, more] = /^(\/?)([a-z]*)((?:\.[^\s.]+)*)\s*([\s\S]*)$/.exec(tag ?? '') ?? [];
-    if (!name || !(name in ELEMENT)) continue; // a time, or a tag of another format
+    if (!name || !has(ELEMENT, name)) continue; // a time, or a tag of another format
     if (end) {
       const at = open.map((o) => o.name).lastIndexOf(name);
       if (at >= 0) open.length = at;

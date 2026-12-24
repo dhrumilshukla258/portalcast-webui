@@ -8,6 +8,7 @@ import React, {
   type ReactNode,
 } from 'react';
 import { isTizenDevice, isTvApp } from '@/utils/helpers';
+import type { Sound } from '@/utils/playbackPosition';
 import type { VideoFitMode } from '@/types';
 import {
   VideoContext,
@@ -306,17 +307,25 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
     if (controlsVisible) setShowChannelList(true);
   }, [controlsVisible, showControlsAndCursor]);
 
+  // The sound a video starts with: as last set on this page, else a cast's, else the account's. One function for
+  // good, so that the player's storage (VideoPlayerContent) stays the same one while the account changes.
+  const setHereRef = useRef<Sound>({});
+  useEffect(() => { setHereRef.current = {}; }, [initialPlaybackState]);
+  const soundRef = useRef<() => Sound>(() => ({}));
+  soundRef.current = () => ({
+    volume: setHereRef.current.volume ?? initialPlaybackState?.volume ?? user?.preferences?.volume,
+    muted: setHereRef.current.muted ?? initialPlaybackState?.muted ?? user?.preferences?.muted,
+  });
+  const sound = useCallback(() => soundRef.current(), []);
+
   const handleCanPlay = useCallback(() => {
     const player = playerRef.current;
     if (!player) return;
     handleOpened();
-
-    const savedVolume =
-      initialPlaybackState?.volume ?? user?.preferences?.volume;
-    const savedMuted = initialPlaybackState?.muted ?? user?.preferences?.muted;
-    if (savedVolume !== undefined) player.volume = savedVolume;
-    if (savedMuted !== undefined) player.muted = savedMuted;
-  }, [handleOpened, initialPlaybackState, user]);
+    const { volume, muted } = sound();
+    if (volume !== undefined) player.volume = volume;
+    if (muted !== undefined) player.muted = muted;
+  }, [handleOpened, sound]);
 
   // Persist volume/mute changes per-user so they carry over to the next
   // title played, mirroring the videoFitMode preference sync below. Debounced
@@ -328,6 +337,7 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
     (e: any) => {
       const { volume, muted } = e?.detail ?? {};
       if (volume === undefined) return;
+      setHereRef.current = { volume, muted };
       if (!user) return;
       if (
         user.preferences?.volume === volume &&
@@ -407,6 +417,7 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
       startsPaused,
       isReplaced,
       takePlace,
+      sound,
       togglePlay,
       handleWaiting,
       handlePlaying,
@@ -506,6 +517,7 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
       startsPaused,
       isReplaced,
       takePlace,
+      sound,
       togglePlay,
       handleWaiting,
       handlePlaying,

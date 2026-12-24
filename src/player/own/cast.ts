@@ -132,6 +132,7 @@ class CastEngine implements Engine {
   }
 
   close(): void {
+    this.#isClosed = true;
     cancelAnimationFrame(this.#frame);
     this.#stops.splice(0).forEach((stop) => stop());
     context().endCurrentSession(true);
@@ -158,12 +159,15 @@ class CastEngine implements Engine {
     request.currentTime = from.time;
     this.#isIdle = false;
     const refused = await context().getCurrentSession()?.loadMedia(request).catch((error: unknown) => error);
+    if (this.#isClosed) return;
     if (refused) return this.#host.failed({ message: `Google Cast: ${String(refused)}`, code: 4 });
     this.#host.ready();
     this.#showTracks();
     cancelAnimationFrame(this.#frame);
     this.#frame = requestAnimationFrame(this.#tick);
   }
+
+  #isClosed = false;
 
   #tick = (): void => {
     const time = remotePlayer.currentTime;

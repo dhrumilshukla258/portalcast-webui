@@ -17,7 +17,7 @@ export const USER = {
   email: 'viewer@example.test',
   name: 'Sample Viewer',
   role: 'admin',
-  preferences: {},
+  preferences: { volume: 0.4, muted: false },
 };
 
 const MOVIES = [

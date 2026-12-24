@@ -56,6 +56,7 @@ test('the text of a cue: its few tags, everything else as words, never as HTML',
   assert.equal(of('<v Anna>Hello <00:01.000>there'), '<span>Hello there</span>');
   assert.equal(of('<script>x</script><img src=y onerror=z>'), 'x');
   assert.equal(of('&lt;img src=x&gt; &amp;amp; &unknown;'), '<img src=x> &amp; &unknown;');
+  assert.equal(of('<constructor>x</constructor> &toString;'), 'x &toString;');
   assert.equal(of('<i>never closed</b>, <'), '<i>never closed, </i>');
   assert.equal(cueNodes('<c.yellow.bg_blue>x</c>', page).children[0].style.color, 'yellow');
 });

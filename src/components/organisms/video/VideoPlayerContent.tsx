@@ -33,7 +33,7 @@ import { createKeptTracker, onlineSubtitleKey } from '@/utils/subtitleKept';
 import { useTVRemoteNavigation } from '@/components/organisms/video/hooks/useTVRemoteNavigation';
 import { useTouchGestures } from '@/components/organisms/video/hooks/useTouchGestures';
 
-import { playbackPositionStorage } from '@/utils/playbackPosition';
+import { liveStorage, playbackPositionStorage } from '@/utils/playbackPosition';
 import { EPISODES, PLAYER } from '@/copy';
 
 const VideoPlayerContent: React.FC = () => {
@@ -67,6 +67,7 @@ const VideoPlayerContent: React.FC = () => {
     recovering,
     startsPaused,
     takePlace,
+    sound,
     togglePlay,
     handleWaiting,
     handlePlaying,
@@ -101,9 +102,9 @@ const VideoPlayerContent: React.FC = () => {
   const progressId = itemId || mediaId;
   const initialTime = initialPlaybackState?.currentTime;
   const storage = useMemo(() => {
-    if (contentType === 'tv') return null;
-    return playbackPositionStorage(initialTime, async () => (progressId ? progressWriter.start(String(progressId)) : 0), takePlace);
-  }, [contentType, progressId, initialTime, takePlace]);
+    if (contentType === 'tv') return liveStorage(sound);
+    return playbackPositionStorage(initialTime, async () => (progressId ? progressWriter.start(String(progressId)) : 0), takePlace, sound);
+  }, [contentType, progressId, initialTime, takePlace, sound]);
   const remote = useMediaRemote(playerRef);
   const source = useProxy ? streamUrl || rawStreamUrl : rawStreamUrl || streamUrl;
   const playerKey = JSON.stringify([reloadTrigger, useProxy, source, progressId]);
