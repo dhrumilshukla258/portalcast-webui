@@ -943,7 +943,7 @@ const FLOW_SESSIONS = {
     await flow(p, 'tv-sign-in', async () => {
       await p.go('#/login');
       await p.waitFor('the sign-in page', `__t.text(${JSON.stringify(DEVICE_CODE)})`);
-      for (const name of ['TvHeader', 'TvLiveScreen', 'TvTitlePage']) await waitNode(() => S.files.some((f) => f.includes(`/${name}-`)), 6000, `${name} was fetched on the sign-in page`);
+      for (const name of ['TvHeader', 'TvLiveScreen', 'TvTitlePage', 'MainContentGrid']) await waitNode(() => S.files.some((f) => f.includes(`/${name}-`)), 6000, `${name} was fetched on the sign-in page`);
       await p.click('Credentials', 'Credentials');
       const fill = (type, value) => p.ev(`(function(){var el=document.querySelector('input[type="${type}"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,${JSON.stringify(value)});el.dispatchEvent(new Event('input',{bubbles:true}));})()`);
       await p.waitFor('the password field', `!!document.querySelector('input[type="password"]')`);
@@ -957,6 +957,38 @@ const FLOW_SESSIONS = {
       await p.waitFor('the remote is on something', '!!__t.focused()', 3000);
       await p.waitFor('Home', HOME_SIGN, 6000);
       await tvFocus(p);
+    });
+  },
+  // The pages by address (src/router.tsx): signed out to the front page, a sign-in on to the page it was asked
+  // for, Admin's way back, the browser's Back and Forward between pages, an address nobody knows, signing out.
+  'flow-pages': async (p) => {
+    if (p.v.tv) return; // no Admin there
+    await p.open(false);
+    const at = (hash) => p.waitFor(`the address ${hash}`, `location.hash === ${JSON.stringify(hash)}`);
+    await flow(p, 'pages', async () => {
+      await p.go('#/admin');
+      await at('#/home');
+      await p.go('#/login?redirect=%2Fadmin');
+      await p.waitFor('the password field', `!!document.querySelector('input[type="password"]')`);
+      const fill = (type, value) => p.ev(`(function(){var el=document.querySelector('input[type="${type}"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,${JSON.stringify(value)});el.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+      await fill('email', 'demo@example.com');
+      await fill('password', 'demo-password');
+      await p.click('submit button', { sel: 'form button[type="submit"]' });
+      await at('#/admin');
+      await p.click('Back to TV', 'Back to TV');
+      await at('#/');
+      await p.waitFor('Home', HOME_SIGN, 6000);
+      await p.ev('window.history.back()');
+      await p.waitFor('Admin again', `location.hash === '#/admin' && __t.has('Log out')`);
+      await p.ev('window.history.forward()');
+      await p.waitFor('Home again', `location.hash === '#/' && (${HOME_SIGN})`, 6000);
+      await p.go('#/Admin/');
+      await p.waitFor('Admin, however it is written', `__t.has('Log out')`);
+      await p.go('#/nobody-knows-this');
+      await at('#/');
+      await p.go('#/admin');
+      await p.click('Log out', 'Log out');
+      await at('#/home');
     });
   },
   // Search is pressed before its file is there: Home stays until it is, and the pressed tab keeps the focus,
@@ -1037,7 +1069,7 @@ Object.assign(SESSIONS, FLOW_SESSIONS);
 
 const SCREEN_NAMES = { signin: ['signin'], browse: ['home', 'movies', 'film', 'series', 'live', 'sports', 'search', 'mylist', 'filters'], player: ['player'], admin: ['admin', 'admin-notices', 'settings', 'channel-guide'],
   'flow-restart': ['restart'], 'flow-reload': ['restart-reload'], 'flow-refused': ['film-refused'], 'flow-next': ['next-episode'], 'flow-guide': ['live-guide'], 'flow-gone': ['channel-gone'], 'flow-expired': ['sign-in-expired'],
-  'flow-late': ['late-answer'], 'flow-profile': ['profile-switch'], 'flow-cast': ['after-a-cast'], 'flow-season': ['season-change'],
+  'flow-late': ['late-answer'], 'flow-profile': ['profile-switch'], 'flow-cast': ['after-a-cast'], 'flow-season': ['season-change'], 'flow-pages': ['pages'],
   'flow-tv-signin': ['tv-sign-in'], 'flow-slow-tab': ['slow-tab'], 'flow-old-build': ['old-build'] };
 const FLOW_SIZES = ['390x844', '1366x768', 'tv-1920x1080'];
 const isFlow = (session) => session.startsWith('flow-');
