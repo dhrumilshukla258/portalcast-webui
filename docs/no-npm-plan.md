@@ -1,6 +1,6 @@
 # Moving the web app off npm: plan (2026-12-22)
 
-Status: proposal, nothing built. Sizes marked *measured* were read from the shipped bundle (webui `7a4bbb8`) on 2026-12-22. Sizes marked *estimate* are to be proven by the phase that names them.
+Status (24 Dec 2026): phases 1 and 2 are done, the others are a proposal. Sizes marked *measured* were read from the shipped bundle (webui `7a4bbb8`) on 2026-12-22. Sizes marked *estimate* are to be proven by the phase that names them.
 
 ## Recommendation
 
@@ -65,8 +65,8 @@ How deep each library sits:
 
 - **React:** `useState` appears 478 times, `useEffect` 292, `useCallback` 205 (text matches, imports included); 7 files with portals, one class component. No React 19 server or form features. One component takes `ref` as a plain prop (`ui/SearchField.tsx`).
 - **vidstack:** 12 files. We use the player element, captions, time slider, a few buttons and 5 hooks. The recovery logic, remote control, gestures and settings menu are already ours.
-- **Router:** done (24 Dec 2026): `src/router.tsx`, 6 pages, hash addresses. **socket.io:** one file opens it; 12 events in, 9 out.
-- **Icons:** 108 from lucide, 1 from react-icons. **Toasts:** 169 calls, one container. **QR, uuid:** one call each.
+- **Router:** done (24 Dec 2026): `src/router.tsx`, 6 pages, hash addresses. **Live connection:** done: `src/context/ownSocket.ts`; 12 events in, 9 out.
+- **Icons, messages, QR code, ids:** done: `src/components/ui/icons/`, `src/toast.ts` with `ui/Toaster.tsx`, `src/utils/qrCode.ts`, `src/utils/uuid.ts`.
 - **Focus:** `useTVFocus.ts` and `tv/remote.ts` work on the page itself (`data-focusable`), not on React. They carry over to any option that keeps the same markup.
 - **CSS:** about 2,000 class names. 168 KB of the 414 KB is one repeated trick, `:not(#\#)`, that stands in for cascade layers on old browsers. Without it the file is 262 KB. The browser must parse and match all of it.
 - **Tests:** two test files and a few check scripts. There is no screen or behaviour suite, so Phase 0 builds one.
@@ -149,12 +149,11 @@ Known limits of esbuild: code splitting is marked "work in progress" with an imp
 - **Done when:** live TV plays on a network without internet, and a trace shows no request to a CDN.
 - **Rollback:** previous webui build.
 
-### Phase 2: small libraries (~1.5 h)
+### Phase 2: small libraries (done 24 Dec 2026)
 
-- **Replaced:** `uuid` → `crypto.getRandomValues`, 5 lines (it also works on plain HTTP). `qrcode` → one copied single-file QR encoder, loaded only on the sign-in screen. `lucide-react`, `react-icons` → one file with our 109 icons. `react-toastify` → own toasts (~200 lines, same `toast.*` calls). `react-router-dom` → own hash router (~120 lines, same names). `socket.io-client` → own client for protocol v4 (~250 lines): long-poll fallback, heartbeat, reconnect with backoff.
-- **Parity:** the harness, plus the socket client against both the Node and the Rust server; drop the connection and check that the device registers again. The QR code must match the old one module for module.
-- **Done when:** the main script is about 30 KB gzip smaller (*estimate*).
-- **Rollback:** one commit per library; revert the one that fails.
+- `uuid`, `qrcode`, `lucide-react`, `react-icons`, `react-toastify`, `react-router-dom` and `socket.io-client` are replaced by our own files (listed above under "What we have today"). Copied shapes and code keep their licences in `vendor/`.
+- Icons stay one file each: in one shared file, icons of lazy screens would land in the first load.
+- **Checks:** a unit test per part; the QR code is the old one module for module; screen test flows `pages`, `message` and `old-build`.
 
 ### Phase 3: own player layer (~2.5 h, the riskiest phase)
 
@@ -211,7 +210,7 @@ Known limits of esbuild: code splitting is marked "work in progress" with an imp
 | `lightningcss` | the same library as a Rust crate |
 | `typescript`, `@typescript/native` | the native compiler binary |
 | `eslint`, `@eslint/js`, `typescript-eslint`, both eslint plugins, `eslint-config-prettier`, `globals`, `prettier`, `prettier-plugin-tailwindcss` | Biome |
-| `@types/node`, `@types/uuid`, `@types/qrcode` | not needed |
+| `@types/node` | not needed |
 
 - **How it ships:** both builds run on kiln for one beta cycle and are compared: rule by rule for CSS, by harness for the rest. Then the server's `public/` takes the new one.
 - **Cost:** saving a file reloads the page in development; Vite's in-place update is lost.

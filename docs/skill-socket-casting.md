@@ -8,7 +8,13 @@ There is one web app, no separate receiver build. `getIsReceiver()` in `SocketCo
 
 `device_id` is a `uuidv4()` (`utils/uuid.ts`) kept in `localStorage`. It survives reloads and logout/login, because the registry is per device, not per account. The receiver list excludes the device's own id (`handleListUpdate`).
 
-The socket uses `transports: ['polling', 'websocket']` and `reconnection: true`.
+The socket is our own client (`ownSocket.ts`, Engine.IO 4 / Socket.IO 5) with only what the app uses: JSON events, no acks, binary or handshake auth. It works against both the Node and the Rust server.
+
+- Long polling first; WebSocket takes over where the handshake offers it and a probe gets through, else polling stays.
+- Silent for `pingInterval + pingTimeout`, the browser offline, or a failed request: reconnect after 1 s, doubling to 5 s, with 50% jitter, without limit. No handshake within 20 s counts as a failure.
+- `emit` while disconnected is kept and sent on the next connection, before `connect` fires.
+- `disconnect()`, a disconnect from the server, or a refusal (`connect_error`) stops it until `connect()`.
+- Tests: `tests/ownSocket.test.mjs` (fake XHR, WebSocket and timers).
 
 ## Registration fires twice
 
@@ -47,7 +53,7 @@ On `play` it shows `Casting from <sender>...`, calls `playCastedMedia(media, str
 
 - `src/context/SocketContext.tsx`: connection lifecycle, register and re-register, `receivers`/`activeDevices`/`activeUserCount` state, `castTo`, `refreshReceivers`, user room.
 - `src/context/useSocket.ts`: `useSocket()` and the context definition; `LiveSocketContext` holds only the connection, for `useCastReceiver` (drawn by the whole app, so not with every device that comes or goes).
-- `src/context/socketClient.ts`: the socket.io client, a file of its own fetched after the first render; `socket` is null until then.
+- `src/context/ownSocket.ts`: the socket client. `socketClient.ts` puts it in a file of its own, fetched after the first render; `socket` is null until then.
 - `src/context/SocketContextTypes.ts`: `Device`, `PlaybackInfo`, `SocketContextProps`.
 - `src/context/video/useCasting.ts`: sender-side `handleCast`.
 - `src/hooks/useCastReceiver.ts`: receiver-side listener and `castStateOf`.
