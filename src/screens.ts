@@ -19,13 +19,15 @@ const sports = lazyPart(() => import('@/components/organisms/sports/SportsView')
 const myList = lazyPart(() => import('@/components/organisms/discover/MyListView'));
 const people = lazyPart(() => import('@/components/organisms/people/PeopleView'));
 const categories = lazyPart(() => import('@/components/organisms/browse/CategoryBrowseView'));
+// The title pages, Live TV's channel list and the per-category grid: nothing of it is on the first screen.
+const grid = lazyPart(() => import('@/components/organisms/browse/MainContentGrid'));
 
 // The TV apps' own screens: a browser never fetches them.
 const tvHeader = lazyPart(() => import('@/tv/TvHeader'));
 const tvLive = lazyPart(() => import('@/tv/TvLiveScreen'));
 const tvMovie = lazyPart(() => import('@/tv/TvTitlePage').then((m) => ({ default: m.TvMovieDetail })));
 const tvSeries = lazyPart(() => import('@/tv/TvTitlePage').then((m) => ({ default: m.TvSeriesDetail })));
-const TV_SCREENS: Pick<LazyPart<never>, 'warm'>[] = isTvApp() ? [tvHeader, tvLive, tvMovie, tvSeries] : [];
+const TV_SCREENS: Pick<LazyPart<never>, 'warm'>[] = isTvApp() ? [tvHeader, tvLive, tvMovie, tvSeries, grid] : [];
 
 const TABS = { search, sports, mylist: myList, people, categories };
 /** Opens a tab (`go` sets the app's state): while its file is on its way the page shown stays, with its focus. */
@@ -43,6 +45,7 @@ export const SportsView = sports.Part;
 export const MyListView = myList.Part;
 export const PeopleView = people.Part;
 export const CategoryBrowseView = categories.Part;
+export const MainContentGrid = grid.Part;
 export const TvHeader = tvHeader.Part;
 export const TvLiveScreen = tvLive.Part;
 export const TvMovieDetail = tvMovie.Part;
@@ -67,10 +70,11 @@ export const firstScreenReady: Promise<unknown> = (() => {
   if (!webPlatformAdapter.storage.get('auth_token')) {
     const first = isTvApp() ? login.warm() : Promise.all([home.warm(), login.warm()]);
     // What comes after signing in, while the sign-in page is read.
-    void Promise.resolve(first).then(() => warmWhenIdle([...TV_SCREENS, discover]));
+    void Promise.resolve(first).then(() => warmWhenIdle([...TV_SCREENS, discover, grid]));
     return first;
   }
-  void discover.warm(); // not waited for: the header comes first, as always
+  // Not waited for: the header comes first, as always. Right after Home the title pages, the next thing opened.
+  void discover.warm().then(grid.warm);
   return Promise.all(TV_SCREENS.map((s) => s.warm()));
 })();
 

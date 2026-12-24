@@ -10,7 +10,7 @@ import App from '@/App';
 import { firstScreenReady } from '@/screens';
 import { SocketProvider } from '@/context/SocketContext.tsx';
 import { AuthProvider } from '@/context/AuthContext.tsx';
-import { HashRouter } from 'react-router-dom';
+import { Router } from '@/router';
 import ErrorBoundary from '@/components/organisms/layout/ErrorBoundary';
 import { webPlatformAdapter } from '@/api/platform';
 import { setPlatformAdapter } from '@/api/config';
@@ -60,10 +60,10 @@ Promise.all([introGate, filesGate]).then(() => createRoot(document.getElementByI
     <ErrorBoundary>
       <AuthProvider>
         <SocketProvider>
-          <HashRouter>
+          <Router>
             <SavedTheme />
             <App />
-          </HashRouter>
+          </Router>
         </SocketProvider>
       </AuthProvider>
     </ErrorBoundary>

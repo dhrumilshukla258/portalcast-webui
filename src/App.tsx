@@ -1,11 +1,12 @@
 import IptvOfflineBanner from '@/components/atoms/IptvOfflineBanner';
+import LoadingSpinner from '@/components/atoms/LoadingSpinner';
 import { lazyImport } from '@/utils/staleBuild';
 import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import { toast } from 'react-toastify';
 import Toaster from '@/components/ui/Toaster';
 import 'react-toastify/dist/ReactToastify.css';
 import '@/App.css';
-import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
+import { Redirect, navigate, usePage } from '@/router';
 import { useAuth } from '@/context/AuthContext';
 import { Loader2 } from 'lucide-react';
 
@@ -13,7 +14,7 @@ import { Header } from '@/components/organisms/layout/Header';
 import '@/tv/tv.css';
 // The pages, the tabs and the TV apps' screens each have a file of their own (screens.ts).
 import {
-  CategoryBrowseView, DiscoverView, Home, Login, MyListView, PeopleView, SearchView, SportsView, openTab, TvHeader, TvLiveScreen, Verify, warmScreens,
+  CategoryBrowseView, DiscoverView, Home, Login, MainContentGrid, MyListView, PeopleView, SearchView, SportsView, openTab, TvHeader, TvLiveScreen, Verify, warmScreens,
 } from '@/screens';
 // Lazy — admin-only, rarely visited, and it's a large component tree
 // (stats/users/content/settings/logs/API-reference tabs all live
@@ -27,7 +28,6 @@ import { loadVideoPlayer } from '@/utils/loadVideoPlayer';
 const VideoPlayer = React.lazy(lazyImport(loadVideoPlayer));
 import ConfirmationModal from '@/components/molecules/ConfirmationModal';
 import VariantPickerModal from '@/components/molecules/VariantPickerModal';
-import MainContentGrid from '@/components/organisms/browse/MainContentGrid';
 import TitlePageLayer from '@/components/organisms/browse/TitlePageLayer';
 import ContinueWatching from '@/components/organisms/browse/ContinueWatching';
 import TitleMenu from '@/components/organisms/TitleMenu';
@@ -530,7 +530,9 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
   );
 
   // The title pages and the per-category grid (one component: see MainContentGrid).
+  // Its file comes right after the first screen's (screens.ts): the spinner is for whoever is quicker.
   const titleGrid = (
+    <React.Suspense fallback={<div className="h-full min-h-[60vh]"><LoadingSpinner /></div>}>
     <MainContentGrid
       items={items}
       epgData={epgData}
@@ -566,6 +568,7 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
       hideCategorySidebar={showDiscover}
       onBackdropItemsChange={mergeBackdropItems}
     />
+    </React.Suspense>
   );
   const titleOpenOnHome = showDiscover && (!!detailItem || (!!currentSeriesItem && contentType === 'series'));
 
@@ -893,54 +896,44 @@ function ProtectedRoute({ children, adminOnly = false }: ProtectedRouteProps) {
 
   if (!isLoggedIn) {
     const dest = isTvApp() ? '/login' : '/home';
-    return <Navigate to={dest} replace />;
+    return <Redirect to={dest} />;
   }
 
   if (adminOnly && user?.role !== 'admin') {
-    return <Navigate to="/" replace />;
+    return <Redirect to="/" />;
   }
 
   return <>{children}</>;
 }
 
 export default function App() {
-  const navigate = useNavigate();
+  const address = usePage();
 
   return (
     <>
-      <Routes>
-        <Route path="/home" element={page(<Home />)} />
-        <Route path="/login" element={page(<Login />)} />
-        <Route path="/reset-password" element={page(<Login />)} />
-        <Route path="/verify" element={page(<Verify />)} />
-        <Route
-          path="/"
-          element={
-            <ProtectedRoute>
-              {page(<TVPortal onShowAdmin={() => navigate('/admin')} />)}
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/admin"
-          element={
-            <ProtectedRoute adminOnly>
-              <div className="min-h-screen app-bg pt-6 text-left font-sans text-fg-soft md:pt-10">
-                <React.Suspense
-                  fallback={
-                    <div className="flex h-screen w-full items-center justify-center">
-                      <Loader2 className="h-8 w-8 animate-spin text-white/60" />
-                    </div>
-                  }
-                >
-                  <Admin onBack={() => navigate('/')} />
-                </React.Suspense>
-              </div>
-            </ProtectedRoute>
-          }
-        />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+      {/* One place for every page: React keeps a page's state while only its query changes. */}
+      {address === '/home' ? page(<Home />)
+        : address === '/login' || address === '/reset-password' ? page(<Login />)
+        : address === '/verify' ? page(<Verify />)
+        : address === '/' ? (
+          <ProtectedRoute>
+            {page(<TVPortal onShowAdmin={() => navigate('/admin')} />)}
+          </ProtectedRoute>
+        ) : address === '/admin' ? (
+          <ProtectedRoute adminOnly>
+            <div className="min-h-screen app-bg pt-6 text-left font-sans text-fg-soft md:pt-10">
+              <React.Suspense
+                fallback={
+                  <div className="flex h-screen w-full items-center justify-center">
+                    <Loader2 className="h-8 w-8 animate-spin text-white/60" />
+                  </div>
+                }
+              >
+                <Admin onBack={() => navigate('/')} />
+              </React.Suspense>
+            </div>
+          </ProtectedRoute>
+        ) : <Redirect to="/" />}
       <Toaster />
     </>
   );

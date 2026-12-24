@@ -14,7 +14,7 @@ import {
   Trophy,
   Tv,
 } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from '@/router';
 import { useAuth } from '@/context/AuthContext';
 import OpenSubtitlesModal from '@/components/molecules/OpenSubtitlesModal';
 import type { HeaderProps } from '@/components/organisms/layout/Header';

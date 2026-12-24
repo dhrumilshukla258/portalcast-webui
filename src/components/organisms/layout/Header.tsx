@@ -3,7 +3,7 @@ import { LogOut, Shield, Trash2, Captions, Tv, Search, Bookmark, Trophy, Palette
 import { themeLabel, useTheme } from '@/themes/theme';
 import ThemePicker from '@/themes/ThemePicker';
 import { useAuth } from '@/context/AuthContext';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from '@/router';
 import { useSocket } from '@/context/useSocket';
 import OpenSubtitlesModal from '@/components/molecules/OpenSubtitlesModal';
 import { CAST, SIGN_IN } from '@/copy';

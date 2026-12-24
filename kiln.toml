@@ -16,7 +16,7 @@ needs = ["linux"]
 toolchains = ["node", "portalcast-webui-npm"]
 path = ["${toolchain.node}/bin"]  # node, npm, npx
 build = ["npx tsc -b", "npx vite build"]
-test.host = ["node --test tests/noCdn.test.mjs tests/sharedCases.test.mjs tests/playbackPosition.test.mjs tests/progressWriter.test.mjs tests/preferenceChanger.test.mjs tests/tokenRefresh.test.mjs tests/languageNames.test.mjs tests/legacyCss.test.mjs tests/channelList.test.mjs tests/overTime.test.mjs"]
+test.host = ["node --test tests/noCdn.test.mjs tests/sharedCases.test.mjs tests/playbackPosition.test.mjs tests/progressWriter.test.mjs tests/preferenceChanger.test.mjs tests/tokenRefresh.test.mjs tests/languageNames.test.mjs tests/legacyCss.test.mjs tests/channelList.test.mjs tests/overTime.test.mjs tests/router.test.mjs"]
 outputs = ["dist/**"]
 
 # node_modules stays on the worker between jobs; npm ci runs again only when
@@ -43,7 +43,7 @@ needs = ["linux"]
 toolchains = ["node", "portalcast-webui-npm"]
 path = ["${toolchain.node}/bin"]
 build = "npx tsc -b"
-test.host = ["node --test tests/noCdn.test.mjs tests/sharedCases.test.mjs tests/playbackPosition.test.mjs tests/progressWriter.test.mjs tests/preferenceChanger.test.mjs tests/tokenRefresh.test.mjs tests/languageNames.test.mjs tests/legacyCss.test.mjs tests/channelList.test.mjs tests/overTime.test.mjs"]
+test.host = ["node --test tests/noCdn.test.mjs tests/sharedCases.test.mjs tests/playbackPosition.test.mjs tests/progressWriter.test.mjs tests/preferenceChanger.test.mjs tests/tokenRefresh.test.mjs tests/languageNames.test.mjs tests/legacyCss.test.mjs tests/channelList.test.mjs tests/overTime.test.mjs tests/router.test.mjs"]
 outputs = []
 [platform.check.install]
 run = "npm ci --offline --ignore-scripts"

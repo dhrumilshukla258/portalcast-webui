@@ -65,7 +65,7 @@ How deep each library sits:
 
 - **React:** `useState` appears 478 times, `useEffect` 292, `useCallback` 205 (text matches, imports included); 7 files with portals, one class component. No React 19 server or form features. One component takes `ref` as a plain prop (`ui/SearchField.tsx`).
 - **vidstack:** 12 files. We use the player element, captions, time slider, a few buttons and 5 hooks. The recovery logic, remote control, gestures and settings menu are already ours.
-- **Router:** 8 files, 6 routes, hash addresses. **socket.io:** one file opens it; 12 events in, 9 out.
+- **Router:** done (24 Dec 2026): `src/router.tsx`, 6 pages, hash addresses. **socket.io:** one file opens it; 12 events in, 9 out.
 - **Icons:** 108 from lucide, 1 from react-icons. **Toasts:** 169 calls, one container. **QR, uuid:** one call each.
 - **Focus:** `useTVFocus.ts` and `tv/remote.ts` work on the page itself (`data-focusable`), not on React. They carry over to any option that keeps the same markup.
 - **CSS:** about 2,000 class names. 168 KB of the 414 KB is one repeated trick, `:not(#\#)`, that stands in for cascade layers on old browsers. Without it the file is 262 KB. The browser must parse and match all of it.

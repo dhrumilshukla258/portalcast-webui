@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from '@/router';
 import { useAuth } from '@/context/AuthContext';
 import { Play, Shield, Tv, Sparkles, ChevronRight, Bug, Rocket, Smartphone, MonitorPlay, Tv2 } from 'lucide-react';
 import { isTvApp } from '@/utils/helpers';

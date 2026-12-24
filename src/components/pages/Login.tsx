@@ -2,7 +2,7 @@ import JellyfinSignIn from '@/components/molecules/JellyfinSignIn';
 import FirstStartSetup from '@/components/organisms/auth/FirstStartSetup';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { api } from '@/api/client';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from '@/router';
 import { useAuth } from '@/context/AuthContext';
 import { toast } from 'react-toastify';
 import { Loader2, RefreshCw, KeyRound, Mail, ShieldAlert, User } from 'lucide-react';
