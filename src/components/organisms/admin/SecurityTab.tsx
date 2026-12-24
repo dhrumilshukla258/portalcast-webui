@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
-import { ShieldAlert, ShieldCheck, RefreshCw } from 'lucide-react';
+import { ShieldAlert, ShieldCheck, RefreshCw } from '@/components/ui/icons';
 import { getSecuritySummary, getSecurityEvents, banIp, unbanIp } from '@/api/endpoints/admin';
 import type { SecuritySummary, SecurityEventRow } from '@/api/types/admin';
 import { formatAgo } from '@/hooks/useStreamFailures';

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Loader2 } from 'lucide-react';
+import { ArrowLeft, Loader2 } from '@/components/ui/icons';
 import { getPerson, type CreditRole, type PersonPage as PersonPageData } from '@/api/endpoints/discover';
 import MediaCard from '@/components/molecules/MediaCard';
 import Button from '@/components/ui/Button';

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Activity, Monitor, Smartphone } from 'lucide-react';
+import { Activity, Monitor, Smartphone } from '@/components/ui/icons';
 import type { Device } from '@/context/SocketContextTypes';
 
 const ActiveSessionsPanel: React.FC<{ activeDevices: Device[] }> = ({ activeDevices }) => {

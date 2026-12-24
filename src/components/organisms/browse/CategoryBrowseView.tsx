@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from '@/components/ui/icons';
 import type { MediaItem } from '@/types';
 import { getMedia, getMovieCategories } from '@/api/endpoints/movies';
 import { getSeries, getSeriesCategories } from '@/api/endpoints/series';

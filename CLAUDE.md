@@ -48,6 +48,7 @@ is the sibling client: same features, same behaviour, separate code.
   be sealed (`sealed:...`): pass it back unchanged.
 - No client-side wrapping of stream URLs (`btoa(`, `/proxy?url=`): the server accepts only its own tokens.
 - No CDN for scripts, styles or fonts (`tests/noCdn.test.mjs`); hls.js is vendored in `vendor/`.
+- Icons come from `src/components/ui/icons/`, one file each (licences in `vendor/`).
 - Every async fetch in `useMediaLibrary` carries a request id; only the newest may commit state.
 - Same behaviour as the Android TV app for progress rows (two rows per episode, `catalogId`),
   episode naming (`src/utils/episodeInfo.ts`), words shown (`src/copy.ts`; the TV app has `ui/Copy.kt`),

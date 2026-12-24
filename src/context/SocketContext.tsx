@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Socket } from 'socket.io-client';
-import { v4 as uuidv4 } from 'uuid';
+import { uuidv4 } from '@/utils/uuid';
 import { URL_PATHS } from '@/api/config';
 import { webPlatformAdapter } from '@/api/platform';
 import { isTvApp } from '@/utils/helpers';

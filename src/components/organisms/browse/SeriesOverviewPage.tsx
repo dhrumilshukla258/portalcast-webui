@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { Play, Layers } from 'lucide-react';
+import { Play, Layers } from '@/components/ui/icons';
 import type { MediaItem } from '@/types';
 import type { ProgressRecord } from '@/api/types/user';
 import { URL_PATHS } from '@/api/config';

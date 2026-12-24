@@ -1,7 +1,7 @@
 import { getTitleDetails, type PersonCredit, type TitleDetails } from '@/api/endpoints/discover';
 import { useOpenGenre, useOpenPerson } from '@/context/PersonPageContext';
 import React, { useMemo } from 'react';
-import { Clock, Star, Calendar, Globe2, Film, Image as ImageIcon, Link2, Merge } from 'lucide-react';
+import { Clock, Star, Calendar, Globe2, Film, Image as ImageIcon, Link2, Merge } from '@/components/ui/icons';
 import PlaybackButton from '@/components/ui/PlaybackButton';
 import TitleActionButton from '@/components/ui/TitleActionButton';
 import { runtimeText } from '@/utils/episodeInfo';

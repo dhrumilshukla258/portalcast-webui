@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useNavigate } from '@/router';
 import { useAuth } from '@/context/AuthContext';
-import { Play, Shield, Tv, Sparkles, ChevronRight, Bug, Rocket, Smartphone, MonitorPlay, Tv2 } from 'lucide-react';
+import { Play, Shield, Tv, Sparkles, ChevronRight, Bug, Rocket, Smartphone, MonitorPlay, Tv2 } from '@/components/ui/icons';
 import { isTvApp } from '@/utils/helpers';
 
 // Where PortalCast runs: the README's "Where it runs", kept in step with it.

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { X, Tv } from 'lucide-react';
+import { X, Tv } from '@/components/ui/icons';
 import Button from '@/components/ui/Button';
 import Chip from '@/components/ui/Chip';
 import SearchField from '@/components/ui/SearchField';

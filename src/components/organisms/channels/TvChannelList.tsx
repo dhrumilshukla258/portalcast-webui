@@ -3,7 +3,7 @@ import type { MediaItem, ChannelGroup, EPG_List } from '@/types';
 import TvChannelListCard from '@/components/molecules/TvChannelListCard';
 import CategoryIcon from '@/components/atoms/CategoryIcon';
 import WhatsOn from '@/components/organisms/channels/WhatsOn';
-import { CirclePlay } from 'lucide-react';
+import { CirclePlay } from '@/components/ui/icons';
 import { rowGuides, titleCase } from '@/utils/channelRow';
 import { useResizableWidth } from '@/hooks/useResizableWidth';
 import { useChannelListNav } from '@/hooks/useChannelListNav';

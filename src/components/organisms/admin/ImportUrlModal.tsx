@@ -1,5 +1,5 @@
 import React from 'react';
-import { X } from 'lucide-react';
+import { X } from '@/components/ui/icons';
 import Dialog from '@/components/ui/Dialog';
 import Button from '@/components/ui/Button';
 

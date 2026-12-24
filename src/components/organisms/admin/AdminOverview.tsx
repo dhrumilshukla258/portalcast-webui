@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ChevronRight, Loader2 } from 'lucide-react';
+import { ChevronRight, Loader2 } from '@/components/ui/icons';
 import { getOverview, type AdminOverview as Overview } from '@/api/endpoints/admin';
 import { useVisiblePoll } from '@/hooks/useVisiblePoll';
 import SetupGuide from '@/components/organisms/admin/SetupGuide';

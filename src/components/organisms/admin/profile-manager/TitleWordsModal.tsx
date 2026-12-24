@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { toast } from 'react-toastify';
-import { RotateCcw, Save, X } from 'lucide-react';
+import { RotateCcw, Save, X } from '@/components/ui/icons';
 import { getTitleWords, saveTitleWords } from '@/api/endpoints/admin';
 import type { TitleWords, TitleWordEdits } from '@/api/endpoints/admin';
 import Dialog from '@/components/ui/Dialog';

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Loader2, Star, Tv, Undo2 } from 'lucide-react';
+import { Loader2, Star, Tv, Undo2 } from '@/components/ui/icons';
 import MediaCard from '@/components/molecules/MediaCard';
 import Chip from '@/components/ui/Chip';
 import { getMyList } from '@/api/endpoints/discover';

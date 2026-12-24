@@ -1,4 +1,4 @@
-import { Search, Eye, EyeOff, Edit2, ArrowUp, ArrowDown, RefreshCw, X } from 'lucide-react';
+import { Search, Eye, EyeOff, Edit2, ArrowUp, ArrowDown, RefreshCw, X } from '@/components/ui/icons';
 import type { Category, ContentType, Item } from '@/hooks/useContentManager';
 import type { GuideChoice } from '@/api/types/admin';
 import ChannelGuidePicker from './ChannelGuidePicker';

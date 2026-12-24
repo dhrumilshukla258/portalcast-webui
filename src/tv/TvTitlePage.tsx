@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import React from 'react';
 import { createPortal } from 'react-dom';
-import { Check, Play, Plus, Film, Users, Layers } from 'lucide-react';
+import { Check, Play, Plus, Film, Users, Layers } from '@/components/ui/icons';
 import { URL_PATHS } from '@/api/config';
 import { getMyListIds, getSimilar, getTitleDetails, setInMyList, type PersonCredit, type TitleDetails } from '@/api/endpoints/discover';
 import { useOpenPerson, useOpenTitle } from '@/context/PersonPageContext';

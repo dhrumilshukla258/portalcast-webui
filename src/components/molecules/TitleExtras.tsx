@@ -1,5 +1,5 @@
 import React from 'react';
-import { Check, ChevronRight, Layers, Plus } from 'lucide-react';
+import { Check, ChevronRight, Layers, Plus } from '@/components/ui/icons';
 import MediaCard from '@/components/molecules/MediaCard';
 import TitleActionButton from '@/components/ui/TitleActionButton';
 import { getDiscoverVariants, getMyListIds, getSimilar, setInMyList, type DiscoverVariant } from '@/api/endpoints/discover';

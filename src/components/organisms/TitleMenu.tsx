@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Bookmark, BookmarkCheck, Check, EyeOff, Info, Trash2, X } from 'lucide-react';
+import { Bookmark, BookmarkCheck, Check, EyeOff, Info, Trash2, X } from '@/components/ui/icons';
 import type { MediaItem } from '@/types';
 import type { TitleMenuExtra } from '@/context/TitleMenuContext';
 import { contentIdOf } from '@/utils/contentId';

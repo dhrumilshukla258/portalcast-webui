@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, Ellipsis } from 'lucide-react';
+import { Check, Ellipsis } from '@/components/ui/icons';
 import { useTitleMenu } from '@/context/TitleMenuContext';
 import { useLongPress } from '@/hooks/useLongPress';
 import { useIptvOffline } from '@/utils/iptvHealth';

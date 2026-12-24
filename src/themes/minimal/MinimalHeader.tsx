@@ -13,7 +13,7 @@ import {
   Trash2,
   Trophy,
   Tv,
-} from 'lucide-react';
+} from '@/components/ui/icons';
 import { useNavigate } from '@/router';
 import { useAuth } from '@/context/AuthContext';
 import OpenSubtitlesModal from '@/components/molecules/OpenSubtitlesModal';

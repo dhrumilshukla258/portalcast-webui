@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import React from 'react';
-import { Info, Loader2 } from 'lucide-react';
+import { Info, Loader2 } from '@/components/ui/icons';
 import PlaybackButton from '@/components/ui/PlaybackButton';
 import type { MediaItem } from '@/types';
 import type { ProgressRecord } from '@/api/types/user';

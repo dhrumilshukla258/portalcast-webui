@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import React from 'react';
-import { Heart } from 'lucide-react';
+import { Heart } from '@/components/ui/icons';
 import { URL_PATHS } from '@/api/config';
 import type { ChannelGroup, EPG_List, MediaItem } from '@/types';
 import { FAVORITES } from '@/copy';

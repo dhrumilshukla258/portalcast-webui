@@ -1,7 +1,7 @@
 import { isStaleBuildError, reloadForNewBuild } from '@/utils/staleBuild';
 import Button from '@/components/ui/Button';
 import { Component, type ReactNode, type ErrorInfo } from 'react';
-import { RefreshCw, AlertTriangle } from 'lucide-react';
+import { RefreshCw, AlertTriangle } from '@/components/ui/icons';
 
 interface Props {
   children?: ReactNode;

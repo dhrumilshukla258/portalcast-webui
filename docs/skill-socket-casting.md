@@ -6,7 +6,7 @@ Covers `SocketContext.tsx`, `useSocket.ts` and `SocketContextTypes.ts` (the sing
 
 There is one web app, no separate receiver build. `getIsReceiver()` in `SocketContext.tsx` decides the role: TV app shells (`isTvApp()`, Tizen or webOS) are always receivers; any other tab is a receiver only with `?device=receiver` in its URL. `isReceiver` is recomputed on every provider render (not memoized); its inputs do not change during a tab's life.
 
-`device_id` is a `uuidv4()` kept in `localStorage`. It survives reloads and logout/login, because the registry is per device, not per account. The receiver list excludes the device's own id (`handleListUpdate`).
+`device_id` is a `uuidv4()` (`utils/uuid.ts`) kept in `localStorage`. It survives reloads and logout/login, because the registry is per device, not per account. The receiver list excludes the device's own id (`handleListUpdate`).
 
 The socket uses `transports: ['polling', 'websocket']` and `reconnection: true`.
 

@@ -1,4 +1,4 @@
-import { Plus, Trash2, Edit2, Users, Check, X, Shield, Loader2 } from 'lucide-react';
+import { Plus, Trash2, Edit2, Users, Check, X, Shield, Loader2 } from '@/components/ui/icons';
 import ConfirmationModal from '@/components/molecules/ConfirmationModal';
 import ActiveSessionsPanel from '@/components/organisms/admin/ActiveSessionsPanel';
 import AddUserModal from '@/components/organisms/admin/AddUserModal';

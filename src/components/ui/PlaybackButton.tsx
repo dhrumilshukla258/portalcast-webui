@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react';
-import { Play } from 'lucide-react';
+import { Play } from '@/components/ui/icons';
 import Button from './Button';
 
 /** The caller owns playback. The label remains accessible even on compact poster actions. */

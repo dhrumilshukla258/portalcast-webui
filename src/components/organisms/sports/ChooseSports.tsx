@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, X } from 'lucide-react';
+import { Check, X } from '@/components/ui/icons';
 import { getSportsLeagues, type SportsLeagues } from '@/api/endpoints/sports';
 import Button from '@/components/ui/Button';
 import Chip from '@/components/ui/Chip';

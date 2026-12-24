@@ -8,7 +8,7 @@ import 'react-toastify/dist/ReactToastify.css';
 import '@/App.css';
 import { Redirect, navigate, usePage } from '@/router';
 import { useAuth } from '@/context/AuthContext';
-import { Loader2 } from 'lucide-react';
+import { Loader2 } from '@/components/ui/icons';
 
 import { Header } from '@/components/organisms/layout/Header';
 import '@/tv/tv.css';

@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { LogOut, Shield, Trash2, Captions, Tv, Search, Bookmark, Trophy, Palette } from 'lucide-react';
+import { LogOut, Shield, Trash2, Captions, Tv, Search, Bookmark, Trophy, Palette } from '@/components/ui/icons';
 import { themeLabel, useTheme } from '@/themes/theme';
 import ThemePicker from '@/themes/ThemePicker';
 import { useAuth } from '@/context/AuthContext';

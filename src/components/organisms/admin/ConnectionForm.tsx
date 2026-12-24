@@ -1,5 +1,5 @@
 import React from 'react';
-import { Globe, ShieldCheck } from 'lucide-react';
+import { Globe, ShieldCheck } from '@/components/ui/icons';
 import type { Config } from '@/hooks/useConfigTabActions';
 
 interface ConnectionFormProps {

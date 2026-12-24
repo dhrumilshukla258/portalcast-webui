@@ -1,5 +1,5 @@
 import { useHiddenTitles } from '@/utils/hiddenTitles';
-import { X } from 'lucide-react';
+import { X } from '@/components/ui/icons';
 import { contentIdOf } from '@/utils/contentId';
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import MediaCard from '@/components/molecules/MediaCard';

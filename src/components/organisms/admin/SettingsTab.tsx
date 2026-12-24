@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'react-toastify';
-import { RefreshCw, RotateCcw, Save, Send, Lock, Play } from 'lucide-react';
+import { RefreshCw, RotateCcw, Save, Send, Lock, Play } from '@/components/ui/icons';
 import { getSettings, saveSetting, resetSetting, sendTestEmail, getJobs, runJob, testJellyfin } from '@/api/endpoints/admin';
 import type { ServerSetting, SettingsResponse, BackgroundJob } from '@/api/types/admin';
 import { formatAgo } from '@/hooks/useStreamFailures';

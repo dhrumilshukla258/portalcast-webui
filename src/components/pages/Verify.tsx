@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from '@/router';
 import { useAuth } from '@/context/AuthContext';
 import { api } from '@/api/client';
 import { toast } from 'react-toastify';
-import { KeyRound, Loader2, CheckCircle2, ShieldAlert } from 'lucide-react';
+import { KeyRound, Loader2, CheckCircle2, ShieldAlert } from '@/components/ui/icons';
 
 export default function Verify() {
   const { isLoggedIn, user, loading: authLoading } = useAuth();

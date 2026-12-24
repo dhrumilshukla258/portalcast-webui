@@ -1,6 +1,6 @@
 import React from 'react';
 import { useVideoContext } from '@/context/video';
-import { Check } from 'lucide-react';
+import { Check } from '@/components/ui/icons';
 import { BackArrowIcon, CopyLinkIcon, DownloadIcon } from '@/components/atoms/Icons';
 
 interface TopBarProps {

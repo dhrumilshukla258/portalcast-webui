@@ -1,5 +1,5 @@
 import React from 'react';
-import { Check } from 'lucide-react';
+import { Check } from '@/components/ui/icons';
 import type { PasswordChecks } from '@/utils/passwordChecks';
 
 const CheckRow: React.FC<{ met: boolean; label: string }> = ({ met, label }) => (

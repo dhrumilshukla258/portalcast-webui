@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, LogOut, LayoutDashboard, Users, Film, Satellite, Server } from 'lucide-react';
+import { ArrowLeft, LogOut, LayoutDashboard, Users, Film, Satellite, Server } from '@/components/ui/icons';
 import ProfileManager from '@/components/organisms/admin/ProfileManager';
 import { useAuth } from '@/context/AuthContext';
 import UserManager from '@/components/organisms/admin/UserManager';

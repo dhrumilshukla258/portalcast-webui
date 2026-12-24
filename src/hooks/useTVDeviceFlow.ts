@@ -5,7 +5,7 @@ import { webPlatformAdapter } from '@/api/platform';
 import { SIGN_IN } from '@/copy';
 import { lazyImport } from '@/utils/staleBuild';
 
-const loadQrCode = lazyImport(() => import('qrcode'));
+const loadQrCode = lazyImport(() => import('@/utils/qrCode'));
 
 interface DeviceCodeResponse {
   deviceCode: string;
@@ -102,7 +102,7 @@ export function useTVDeviceFlow({ activeTab, isLoggedIn }: UseTVDeviceFlowArgs) 
     if (!verificationUrl) { setQrCodeUrl(''); return; }
     let cancelled = false;
     loadQrCode()
-      .then((qr) => qr.default.toDataURL(verificationUrl, { width: 200, margin: 1, color: { dark: '#ffffffff', light: '#0f172aff' } }))
+      .then(({ qrDataUrl }) => qrDataUrl(verificationUrl, { width: 200, margin: 1, color: { dark: '#ffffffff', light: '#0f172aff' } }))
       .then((url) => { if (!cancelled) setQrCodeUrl(url); })
       .catch(() => { if (!cancelled) setQrCodeUrl(''); });
     return () => { cancelled = true; };

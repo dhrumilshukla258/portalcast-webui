@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
-import { X, Search } from 'lucide-react';
+import { X, Search } from '@/components/ui/icons';
 import { searchMatches, getPortalTitleMatch, setPortalTitleMatch } from '@/api/endpoints/admin';
 import type { TmdbCandidate, PortalTitleMatch } from '@/api/types/admin';
 import Dialog from '@/components/ui/Dialog';

@@ -24,8 +24,8 @@ import {
   MoreVertical,
   SkipBack,
   SkipForward,
-} from 'lucide-react';
-import { FaChromecast } from 'react-icons/fa';
+  FaChromecast,
+} from '@/components/ui/icons';
 
 import { useVideoContext } from '@/context/video';
 import { VolumeControl } from '@/components/molecules/VolumeControl';

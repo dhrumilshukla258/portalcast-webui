@@ -7,8 +7,7 @@ import {
   useCaptionOptions,
   GoogleCastButton,
 } from '@vidstack/react';
-import { ChevronRightIcon, CheckIcon, ChevronLeftIcon, X, ExternalLink } from 'lucide-react';
-import { FaChromecast } from 'react-icons/fa';
+import { ChevronRightIcon, CheckIcon, ChevronLeftIcon, X, ExternalLink, FaChromecast } from '@/components/ui/icons';
 import { toast } from 'react-toastify';
 import { absoluteStreamUrl, externalChoices, playlistFile, playlistName, type ExternalChoice } from '@/utils/externalPlayer';
 import { noteTrack } from '@/utils/trackChoice';

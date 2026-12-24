@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { ChevronLeft } from 'lucide-react';
+import { ChevronLeft } from '@/components/ui/icons';
 import MediaCard from '@/components/molecules/MediaCard';
 import type { MediaItem } from '@/types';
 

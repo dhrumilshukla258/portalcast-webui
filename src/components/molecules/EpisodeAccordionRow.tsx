@@ -1,5 +1,5 @@
 import { forwardRef, useMemo } from 'react';
-import { Play } from 'lucide-react';
+import { Play } from '@/components/ui/icons';
 import type { MediaItem } from '@/types';
 import { URL_PATHS } from '@/api/config';
 import { episodeAirDate, episodeNumber, episodeRuntime, episodeTitle } from '@/utils/episodeInfo';

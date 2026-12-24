@@ -1,5 +1,5 @@
 import React from 'react';
-import { WifiOff } from 'lucide-react';
+import { WifiOff } from '@/components/ui/icons';
 import { useIptvOffline } from '@/utils/iptvHealth';
 
 /** Shown while the server cannot reach the IPTV portal; local-library titles keep playing. */

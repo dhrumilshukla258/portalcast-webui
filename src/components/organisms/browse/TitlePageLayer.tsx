@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useReducer, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft } from '@/components/ui/icons';
 import { takeCardOrigin, type CardOrigin } from '@/utils/cardOrigin';
 
 // The motion is the theme's (--ui-title-* in src/components/ui/ui.css). Classic: the Android TV

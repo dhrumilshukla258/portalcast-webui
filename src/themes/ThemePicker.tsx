@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Check } from 'lucide-react';
+import { Check } from '@/components/ui/icons';
 import Button from '@/components/ui/Button';
 import Dialog from '@/components/ui/Dialog';
 import { THEMES, useTheme } from './theme';

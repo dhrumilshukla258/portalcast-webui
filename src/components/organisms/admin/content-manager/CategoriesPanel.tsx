@@ -1,4 +1,4 @@
-import { Search, Eye, EyeOff, Edit2, Plus, ArrowUp, ArrowDown, RefreshCw, RotateCcw, ArrowUpAZ, X } from 'lucide-react';
+import { Search, Eye, EyeOff, Edit2, Plus, ArrowUp, ArrowDown, RefreshCw, RotateCcw, ArrowUpAZ, X } from '@/components/ui/icons';
 import { isVirtual, type Category } from '@/hooks/useContentManager';
 
 interface CategoriesPanelProps {

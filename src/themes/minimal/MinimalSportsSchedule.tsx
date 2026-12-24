@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { CalendarDays, ChevronDown, ChevronRight, ListVideo, Play, Search, Tv } from 'lucide-react';
+import { CalendarDays, ChevronDown, ChevronRight, ListVideo, Play, Search, Tv } from '@/components/ui/icons';
 import type { SportsGame } from '@/api/endpoints/sports';
 import type { SportsScheduleProps } from '@/components/organisms/sports/SportsView';
 import type { MediaItem } from '@/types';

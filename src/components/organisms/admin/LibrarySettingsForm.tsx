@@ -1,6 +1,6 @@
 import React from 'react';
 import { toast } from 'react-toastify';
-import { Layout, RefreshCw } from 'lucide-react';
+import { Layout, RefreshCw } from '@/components/ui/icons';
 import type { Config, Group } from '@/hooks/useConfigTabActions';
 
 interface LibrarySettingsFormProps {

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Play, Search, X } from 'lucide-react';
+import { Play, Search, X } from '@/components/ui/icons';
 import type { MediaItem } from '@/types';
 import type { SportsAnswer, SportsGame } from '@/api/endpoints/sports';
 import { fetchSports, peekSports } from '@/utils/sportsCache';

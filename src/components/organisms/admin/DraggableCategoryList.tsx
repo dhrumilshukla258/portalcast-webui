@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { GripVertical } from 'lucide-react';
+import { GripVertical } from '@/components/ui/icons';
 import type { ChannelGroup } from '@/types';
 
 interface DraggableCategoryListProps {

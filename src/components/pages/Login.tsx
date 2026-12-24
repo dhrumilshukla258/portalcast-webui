@@ -5,7 +5,7 @@ import { api } from '@/api/client';
 import { useNavigate, useSearchParams } from '@/router';
 import { useAuth } from '@/context/AuthContext';
 import { toast } from 'react-toastify';
-import { Loader2, RefreshCw, KeyRound, Mail, ShieldAlert, User } from 'lucide-react';
+import { Loader2, RefreshCw, KeyRound, Mail, ShieldAlert, User } from '@/components/ui/icons';
 import { isTvApp } from '@/utils/helpers';
 import { PasswordStrengthChecklist } from '@/components/molecules/PasswordStrengthChecklist';
 import { useLoginForm } from '@/hooks/useLoginForm';

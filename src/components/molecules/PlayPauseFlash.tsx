@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useMediaPlayer } from '@vidstack/react';
-import { PauseIcon, PlayIcon } from 'lucide-react';
+import { PauseIcon, PlayIcon } from '@/components/ui/icons';
 
 /**
  * Play / pause pressed (click, Space, a remote's OK): a big icon of the new state in the middle

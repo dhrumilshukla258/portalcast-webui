@@ -1,5 +1,5 @@
 import React from 'react';
-import { RefreshCw, AlertTriangle, PlayCircle, Eye, X, CheckCircle2, XCircle } from 'lucide-react';
+import { RefreshCw, AlertTriangle, PlayCircle, Eye, X, CheckCircle2, XCircle } from '@/components/ui/icons';
 import { useStreamFailures, formatAgo } from '@/hooks/useStreamFailures';
 import type { StreamFailure, StreamFailureItemType, StreamFailureStatus } from '@/api/types/admin';
 

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronDown, ChevronLeft, ChevronRight, X, Check, Ban, SlidersHorizontal } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, X, Check, Ban, SlidersHorizontal } from '@/components/ui/icons';
 import type { DiscoverFacets } from '@/api/endpoints/discover';
 import { DISCOVER } from '@/copy';
 import { DIMENSION_ORDER, displayLabel, genreLabel } from '@/utils/discoverFilterText';

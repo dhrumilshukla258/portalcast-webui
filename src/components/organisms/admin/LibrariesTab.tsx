@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
 import {
   FolderOpen, Folder, ChevronLeft, Plus, RefreshCw, Trash2, Pencil, X, Film, AlertTriangle, Check,
-} from 'lucide-react';
+} from '@/components/ui/icons';
 import {
   getLibraries, createLibrary, updateLibrary, deleteLibrary, scanLibrary, browseFolders,
   getLibraryTitles, setTitleMatch,

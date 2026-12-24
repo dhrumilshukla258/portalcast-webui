@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useState } from 'react';
-import { Info, X } from 'lucide-react';
+import { Info, X } from '@/components/ui/icons';
 import Button from '@/components/ui/Button';
 import PlaybackButton from '@/components/ui/PlaybackButton';
 import { useTitleMenu } from '@/context/TitleMenuContext';

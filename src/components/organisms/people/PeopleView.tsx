@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Chip from '@/components/ui/Chip';
 import Button from '@/components/ui/Button';
 import SearchField from '@/components/ui/SearchField';
-import { ChevronLeft } from 'lucide-react';
+import { ChevronLeft } from '@/components/ui/icons';
 import { getPeople, searchPeople, type PeopleKind, type PeopleRole, type PeoplePage, type PersonHit } from '@/api/endpoints/discover';
 import { useBackLayer } from '@/hooks/useBackLayer';
 import { useOpenPerson } from '@/context/PersonPageContext';

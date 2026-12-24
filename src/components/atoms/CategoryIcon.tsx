@@ -1,4 +1,4 @@
-import { Baby, Clapperboard, Compass, Crown, Globe, History, LayoutGrid, MonitorPlay, Music, Newspaper, Radio, Sparkles, Star, Ticket, Trophy, type LucideIcon } from 'lucide-react';
+import { Baby, Clapperboard, Compass, Crown, Globe, History, LayoutGrid, MonitorPlay, Music, Newspaper, Radio, Sparkles, Star, Ticket, Trophy, type LucideIcon } from '@/components/ui/icons';
 import { categoryKind, type CategoryKind } from '@/utils/channelRow';
 
 const ICONS: Record<CategoryKind, LucideIcon> = {

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { Loader2 } from '@/components/ui/icons';
 import { PortalTimelineChart } from '@/components/molecules/PortalTimelineChart';
 import {
   useAdminStats,

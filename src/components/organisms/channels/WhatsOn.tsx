@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Play } from 'lucide-react';
+import { Play } from '@/components/ui/icons';
 import type { ChannelGroup, EPG_List, MediaItem } from '@/types';
 import { URL_PATHS } from '@/api/config';
 import MediaCardRow from '@/components/organisms/browse/MediaCardRow';

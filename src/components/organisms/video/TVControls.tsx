@@ -1,5 +1,4 @@
 import React, { useMemo, useState, useEffect } from 'react';
-import { FaChromecast } from 'react-icons/fa';
 import {
   Maximize2,
   SettingsIcon,
@@ -8,7 +7,8 @@ import {
   Shrink,
   SquareDashedBottomCode,
   MoreVertical,
-} from 'lucide-react';
+  FaChromecast,
+} from '@/components/ui/icons';
 
 // --- Vidstack Native Hooks ---
 import { useMediaState, useMediaRemote } from '@vidstack/react';

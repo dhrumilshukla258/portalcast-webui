@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight } from '@/components/ui/icons';
 import { getPeople, type PeopleKind, type PersonHit } from '@/api/endpoints/discover';
 import { useOpenPerson } from '@/context/PersonPageContext';
 import { isTvApp } from '@/utils/helpers';

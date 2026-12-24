@@ -11,7 +11,7 @@ import { useLongPress } from '@/hooks/useLongPress';
 import { usePart } from '@/themes/registry';
 import Dialog from '@/components/ui/Dialog';
 import Button from '@/components/ui/Button';
-import { Info, Loader2 } from 'lucide-react';
+import { Info, Loader2 } from '@/components/ui/icons';
 import { continueImageUrl, useContinueDetails, type ContinueCardProps } from './continueCard';
 
 interface ContinueWatchingProps {

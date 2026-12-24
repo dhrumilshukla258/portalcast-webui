@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Info } from 'lucide-react';
+import { Info } from '@/components/ui/icons';
 import PlaybackButton from '@/components/ui/PlaybackButton';
 import ActivityIndicator from '@/components/ui/ActivityIndicator';
 import type { ContinueHeroProps } from '@/components/organisms/browse/ContinueHero';
