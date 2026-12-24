@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { Socket } from 'socket.io-client';
+import type { Socket } from '@/context/ownSocket';
 import { v4 as uuidv4 } from 'uuid';
 import { URL_PATHS } from '@/api/config';
 import { webPlatformAdapter } from '@/api/platform';
@@ -12,10 +12,7 @@ import type { Device } from '@/context/SocketContextTypes';
 import { useAuth } from '@/context/AuthContext';
 
 // URL_PATHS.HOST can be the literal string '/' (same-origin, see api/config.ts's
-// getServerUrl()) — socket.io-client's URL parser doesn't handle a bare '/' the
-// way getBaseUrl() does for REST calls; it falls into a `loc.host + uri` branch
-// that produces a malformed non-URI, which then gets misparsed into a garbage
-// host. Resolve '/' to the actual page origin before handing it to io().
+// getServerUrl()): the socket takes a whole address, so '/' is the page's own origin.
 function getSocketUrl(): string {
   const host = URL_PATHS.HOST;
   return host === '/' ? window.location.origin : host;
@@ -55,10 +52,7 @@ export const SocketProvider: React.FC<{ children: ReactNode }> = ({
     });
 
     const connect = (openSocket: OpenSocket) => {
-      const opened = openSocket(getSocketUrl(), {
-        transports: ['polling', 'websocket'],
-        reconnection: true,
-      });
+      const opened = openSocket(getSocketUrl());
 
       const handleListUpdate = (data: unknown) => {
         const list = (

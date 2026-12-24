@@ -353,7 +353,7 @@ function api(method, p, q, body, ctx) {
 export function route({ method, path, query, body, range, auth, type }, ctx) {
   const S = serverOf(ctx);
   if (path === '/socket.io/') {
-    // Engine.IO 4 over polling, just enough for socket.io-client to connect and stay quiet.
+    // Engine.IO 4 over polling, just enough for the app (src/context/ownSocket.ts) to connect and stay quiet.
     if (method === 'GET' && !query.sid) { S.sockets += 1; ctx.sioAcked = false; return { ...text('0{"sid":"demo-sid","upgrades":[],"pingInterval":3600000,"pingTimeout":3600000,"maxPayload":1000000}'), drop: 'sio' }; }
     if (method === 'POST') {
       const connecting = !ctx.sioAcked && String(body || '').startsWith('40');
