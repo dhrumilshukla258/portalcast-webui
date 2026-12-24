@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from '@/toast';
-import { isHLSProvider, type MediaProviderAdapter } from '@vidstack/react';
+import type { MediaProviderAdapter } from '@/player/types';
 import { PLAYER, PLAYER_ERRORS } from '@/copy';
 import { onPageReturn } from '@/utils/pageReturn';
 import { errorWords } from '@/utils/playLink';
@@ -254,7 +254,7 @@ export function useHlsRecovery(
 
   const onProviderChange = useCallback((provider: MediaProviderAdapter | null) => {
     hlsInstanceRef.current = null;
-    if (!provider || !isHLSProvider(provider)) return;
+    if (!provider || provider.type !== 'hls') return;
     provider.library = hlsLibraryUrl; // our own copy; vidstack's default is a CDN
     provider.config = {
       enableSoftwareAES: true,

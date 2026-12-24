@@ -2,7 +2,7 @@
 // six sizes. Plain Node (built-in WebSocket and fetch), no package. See docs/skill-build-deploy.md.
 //
 //   node scripts/screens/check.mjs [--chrome PATH] [--dist dist] [--out screens] [--only a,b]
-//                                  [--sizes 390x844,tv-1920x1080] [--jobs N] [--no-sandbox] [--budget-s 150: on a free machine, more on a slow one]
+//                                  [--sizes 390x844,tv-1920x1080] [--jobs N] [--no-sandbox] [--budget-s 210: on a free machine, more on a slow one]
 //
 // Chrome: --chrome, else env PORTALCAST_CHROME / CHROME_PATH / CHROME_BIN / PORTALCAST_CHROME_DIR,
 // else any env variable with "chrome" in its name, else PATH. Exit 1 on any problem.
@@ -24,7 +24,7 @@ import { route, ORIGIN, FAKE_TOKEN, FAKE_TOKEN_2, USER, DEVICE_CODE, SIGNS, serv
 
 const T0 = Date.now();
 const args = (() => {
-  const a = { chrome: '', dist: 'dist', out: 'screens', only: '', sizes: '', jobs: 0, noSandbox: false, budget: 150 };
+  const a = { chrome: '', dist: 'dist', out: 'screens', only: '', sizes: '', jobs: 0, noSandbox: false, budget: 210 };
   const v = process.argv.slice(2);
   for (let i = 0; i < v.length; i++) {
     const k = v[i];
@@ -256,13 +256,14 @@ const PAGE_HELPERS = `(function () {
   };
 })();`;
 
-const seedScript = (authed) => `(function () {
+const seedScript = (authed, player) => `(function () {
   try {
     if (location.origin !== ${JSON.stringify(ORIGIN)}) return;
     ${authed ? `localStorage.setItem('auth_token', ${JSON.stringify(FAKE_TOKEN)});
     localStorage.setItem('refresh_token', ${JSON.stringify(FAKE_TOKEN)});
     localStorage.setItem('auth_user', ${JSON.stringify(JSON.stringify(USER))});` : ''}
     localStorage.setItem('device_id', 'screen-test-device');
+    ${player ? `localStorage.setItem('player', '${player}');` : ''}
   } catch (e) {}
 })();`;
 
@@ -321,7 +322,7 @@ class Page {
     if (v.mobile) await c.send('Emulation.setTouchEmulationEnabled', { enabled: true }).catch(() => {});
     if (v.ua) await c.send('Emulation.setUserAgentOverride', { userAgent: v.ua });
     await c.send('Emulation.setEmulatedMedia', { media: '', features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }).catch(() => {});
-    await c.send('Page.addScriptToEvaluateOnNewDocument', { source: seedScript(authed) });
+    await c.send('Page.addScriptToEvaluateOnNewDocument', { source: seedScript(authed, this.player) });
     await c.send('Page.addScriptToEvaluateOnNewDocument', { source: PAGE_HELPERS });
     await c.send('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
   }
@@ -429,8 +430,20 @@ class Page {
 const KEYS = { ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Enter: 13, Escape: 27 };
 const NAV = { name: 'tab "Home"', spec: 'Home', full: true };
 
+/** What the new player shows has names and pictures of its own. */
+const nameOf = (p, name) => (p.player ? `${name}-${p.player}` : name);
+/** The new player was asked for: it is the one that was loaded. */
+function usedNewPlayer(p) {
+  const last = p.results[p.results.length - 1];
+  if (!last) return; // nothing to do at this size
+  const { files } = serverOf(p.ctx);
+  if (!files.some((f) => f.includes('/ownKit-'))) last.problems.push('the new player was not loaded');
+  if (files.some((f) => f.includes('/libraryKit-'))) last.problems.push('the old player was loaded as well');
+}
+
 /** One screen: run `go`, wait for its sign, look at it, take the picture. Never throws. */
 async function screen(p, name, go, sign, must = [], opts = {}) {
+  name = nameOf(p, name);
   p.cur = name;
   const t0 = Date.now();
   const before = p.problems.length;
@@ -527,7 +540,7 @@ const SESSIONS = {
       if (p.v.tv) await p.key('ArrowUp', KEYS.ArrowUp);
     }, `__t.has({sel:'[data-control="play-pause"]'})`, [{ name: 'play/pause button', spec: { sel: '[data-control="play-pause"]' }, full: true }, { name: 'title', spec: { sel: 'h2', text: SIGNS.movie } }], { noFocus: true });
     const media = await p.ev(`(function(){var v=document.querySelector('video');return v?(v.error?'media error '+v.error.code:'ok'):'no video element';})()`).catch(() => 'unknown');
-    if (media !== 'ok') { p.cur = 'player'; p.problem(`player: ${media}`); p.results[p.results.length - 1].problems.push(`player: ${media}`); }
+    if (media !== 'ok') { p.problem(`player: ${media}`); p.results[p.results.length - 1].problems.push(`player: ${media}`); }
   },
   admin: async (p) => {
     await p.open(true);
@@ -581,6 +594,7 @@ async function waitVideo(p, S, name, cond, ms) {
 }
 /** One flow: its result row and picture, like a screen's. Never throws. */
 async function flow(p, name, run) {
+  name = nameOf(p, name);
   p.cur = name;
   const t0 = Date.now();
   const before = p.problems.length;
@@ -1088,6 +1102,15 @@ const SCREEN_NAMES = { signin: ['signin'], browse: ['home', 'movies', 'film', 's
   'flow-restart': ['restart'], 'flow-reload': ['restart-reload'], 'flow-refused': ['film-refused'], 'flow-next': ['next-episode'], 'flow-guide': ['live-guide'], 'flow-gone': ['channel-gone'], 'flow-expired': ['sign-in-expired'],
   'flow-late': ['late-answer'], 'flow-profile': ['profile-switch'], 'flow-cast': ['after-a-cast'], 'flow-season': ['season-change'], 'flow-pages': ['pages'], 'flow-toast': ['message'],
   'flow-tv-signin': ['tv-sign-in'], 'flow-slow-tab': ['slow-tab'], 'flow-old-build': ['old-build'] };
+// All that plays video runs with both players (src/player): the new one's results are `<screen>-new`.
+for (const session of ['player', 'flow-restart', 'flow-reload', 'flow-refused', 'flow-next', 'flow-gone', 'flow-late', 'flow-cast']) {
+  SESSIONS[`${session}-new`] = async (p) => {
+    p.player = 'new';
+    await SESSIONS[session](p);
+    usedNewPlayer(p);
+  };
+  SCREEN_NAMES[`${session}-new`] = SCREEN_NAMES[session].map((name) => `${name}-new`);
+}
 const FLOW_SIZES = ['390x844', '1366x768', 'tv-1920x1080'];
 const isFlow = (session) => session.startsWith('flow-');
 

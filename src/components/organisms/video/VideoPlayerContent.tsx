@@ -7,8 +7,7 @@ import {
   Captions,
   useMediaRemote,
   type PlayerSrc,
-} from '@vidstack/react';
-import '@vidstack/react/player/styles/base.css';
+} from '@/player';
 
 import TvChannelList, {
   type TvChannelListRef,
@@ -260,16 +259,9 @@ const VideoPlayerContent: React.FC = () => {
             item?.title || seriesItem?.title || channelInfo?.name || 'Video'
           }
           src={drawnKey === playerKey ? videoSrc : ''}
-          viewType="video"
           streamType={contentType === 'tv' ? 'live' : 'on-demand'}
-          googleCast={{
-            autoJoinPolicy: 'origin_scoped' as any,
-            language: 'en-US',
-          }}
-          playsInline
           autoplay={!startsPaused}
           storage={storage}
-          load="eager"
           ref={playerRef}
           onProviderChange={onProviderChange}
           onCanPlay={handleCanPlay}
@@ -292,7 +284,6 @@ const VideoPlayerContent: React.FC = () => {
             if (isTizen || isTouch) return;
             remote.toggleFullscreen();
           }}
-          keyDisabled={true}
         >
           <MediaProvider>
             {item?.subtitles?.map((sub: any, index: number) => (

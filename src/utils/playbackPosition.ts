@@ -1,8 +1,8 @@
-import type { MediaStorage } from '@vidstack/react';
+import type { MediaStorage } from '@/player/types';
 
 const noPreference = async () => null;
 
-// Vidstack awaits getTime and seeks the provider before it starts autoplay.
+// The player awaits getTime and seeks the provider before it starts autoplay.
 export function playbackPositionStorage(
   initialTime: number | undefined,
   readSavedTime: () => Promise<number>,

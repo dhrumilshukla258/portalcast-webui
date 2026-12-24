@@ -6,7 +6,7 @@ import {
   useAudioOptions,
   useCaptionOptions,
   GoogleCastButton,
-} from '@vidstack/react';
+} from '@/player';
 import { ChevronRightIcon, CheckIcon, ChevronLeftIcon, X, ExternalLink, FaChromecast } from '@/components/ui/icons';
 import { toast } from '@/toast';
 import { absoluteStreamUrl, externalChoices, playlistFile, playlistName, type ExternalChoice } from '@/utils/externalPlayer';

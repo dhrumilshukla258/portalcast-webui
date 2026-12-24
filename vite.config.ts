@@ -63,7 +63,8 @@ export default defineConfig({
         // hls.js (vendor/hls.js, ~600 KB) is fetched only when an HLS source plays, not by every
         // first visit; the CacheFirst rule below keeps it after that (its name carries a hash).
         // Neither are the language names only browsers without Intl.DisplayNames load.
-        globIgnores: ['**/assets/hls-*.js', '**/assets/languageNames-*.js'],
+        // Nor our own player (src/player), as long as a device has to ask for it.
+        globIgnores: ['**/assets/hls-*.js', '**/assets/languageNames-*.js', '**/assets/ownKit-*', '**/assets/cast-*.js', '**/assets/ssa-*.js'],
         cleanupOutdatedCaches: true,
         skipWaiting: true,
         clientsClaim: true,

@@ -1,12 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import {
-  Controls,
+  ControlsGroup,
   TimeSlider,
   Time,
   FullscreenButton,
+  useMediaPlayer,
   useMediaRemote,
   useMediaState,
-} from '@vidstack/react';
+} from '@/player';
 import {
   PauseIcon,
   PlayIcon,
@@ -66,7 +67,7 @@ export const VODControls = React.memo(() => {
   const isFullscreen = useMediaState('fullscreen');
   const [isDragging, setIsDragging] = useState(false);
   const [dragTime, setDragTime] = useState(0);
-  const currentTime = useMediaState('currentTime');
+  const player = useMediaPlayer();
   const duration = useMediaState('duration') || 0;
 
   const {
@@ -128,7 +129,7 @@ export const VODControls = React.memo(() => {
       // Tall and soft: the picture shows through above the text (ui.css .ui-player-scrim).
       className="ui-player-scrim pointer-events-auto absolute bottom-0 left-0 right-0 px-4 pb-3 pt-24 md:px-14 md:pb-8 md:pt-40"
     >
-      <Controls.Group className="w-full">
+      <ControlsGroup className="w-full">
         {title && (
           // text-left: the player's own styles centre text. The space below is the buttons' labels
           // (shown above a focused or hovered button), so they never cover the subtitle.
@@ -282,22 +283,22 @@ export const VODControls = React.memo(() => {
           data-control="seekbar"
           className="group relative mt-2 flex h-6 w-full cursor-pointer items-center md:mt-3"
         >
-          <TimeSlider.Root
+          <TimeSlider
             className="relative h-1 w-full transition-[height] duration-150 group-hover:h-2 group-[.focused]:h-2"
-            tabIndex={-1} // Vidstack must not take native keyboard focus (remote navigation owns it).
+            tabIndex={-1} // The player must not take native keyboard focus (remote navigation owns it).
             onDragStart={() => {
               setIsDragging(true);
-              setDragTime(currentTime || 0);
+              setDragTime(player?.state.currentTime || 0);
             }}
             onDragEnd={() => setIsDragging(false)}
             onDragValueChange={(val) => setDragTime((val / 100) * duration)}
           >
-            <TimeSlider.Track className="absolute h-full w-full rounded-full bg-white/25" />
-            <TimeSlider.Progress
+            <div className="absolute h-full w-full rounded-full bg-white/25" />
+            <div
               className="absolute h-full rounded-full bg-white/40"
               style={{ width: 'var(--slider-progress)' }}
             />
-            <TimeSlider.TrackFill
+            <div
               className="ui-player-fill absolute h-full rounded-full"
               style={{ width: 'var(--slider-fill)' }}
             />
@@ -311,11 +312,11 @@ export const VODControls = React.memo(() => {
               </div>
             )}
 
-            <TimeSlider.Thumb
+            <div
               className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white opacity-0 ring-focus transition group-hover:h-4 group-hover:w-4 group-hover:opacity-100 group-hover:ring-[3px] group-[.focused]:h-5 group-[.focused]:w-5 group-[.focused]:opacity-100 group-[.focused]:ring-[3px]"
               style={{ left: 'var(--slider-fill)' }}
             />
-          </TimeSlider.Root>
+          </TimeSlider>
         </div>
 
         <div className="flex items-center justify-between font-mono text-xs text-fg-soft md:text-sm">
@@ -325,7 +326,7 @@ export const VODControls = React.memo(() => {
             <Time type="current" remainder /> <span>·</span> <Time type="duration" />
           </span>
         </div>
-      </Controls.Group>
+      </ControlsGroup>
     </div>
   );
 });

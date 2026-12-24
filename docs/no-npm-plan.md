@@ -155,10 +155,10 @@ Known limits of esbuild: code splitting is marked "work in progress" with an imp
 - Icons stay one file each: in one shared file, icons of lazy screens would land in the first load.
 - **Checks:** a unit test per part; the QR code is the old one module for module; screen test flows `pages`, `message` and `old-build`.
 
-### Phase 3: own player layer (~2.5 h, the riskiest phase)
+### Phase 3: own player layer (written, off by default; not yet played in a real browser)
 
 - **Goal:** drop `@vidstack/react` (with `media-captions` and `@floating-ui`).
-- **Replaced with** `src/player/`, about 1,500 lines:
+- **Replaced with** `src/player/`, about 2,700 lines:
   - a `<video>` element and a small state store that only wakes the parts reading a value;
   - HLS through hls.js where the browser has Media Source, else the browser's own HLS (iPhones);
   - quality, audio and subtitle lists; autoplay, resume and fullscreen, with the iPhone's own fullscreen;
@@ -167,8 +167,26 @@ Known limits of esbuild: code splitting is marked "work in progress" with an imp
   - Google Cast through Google's own script, and AirPlay as Safari provides it.
 - The time and progress bar are written straight to the page, not through component updates.
 - `useHlsRecovery.ts` keeps its rules and its hls.js settings.
-- **How it ships:** both players are in the build as separate lazy files. Admin › Settings gets `player: new / old`. Beta starts on old, then switches. The old one is deleted two releases later.
-- **Parity:** a recorded list of player events per case, old against new; real streams on LG, Samsung, iPhone, Android and desktop; 4 h of live TV without a stall that the old player does not have.
+- **How it ships:** both players are in the build as separate lazy files (`libraryKit`, `ownKit`), and only the chosen one is loaded. The app takes every part from `@/player` (`index.ts`); `types.ts` is what both offer. The choice is per device, in one place (`choice.ts`): open the app once with `?player=new` (or `?player=old`) before the `#`; it is remembered. The default is old. Beta starts on old, then switches. The old one is deleted two releases later.
+- **What the app uses of the library** (all that `src/player/own` does):
+
+  | Part | Used |
+  |---|---|
+  | Components | player, provider with `<track>` children, captions, controls group, time slider, time, full screen button, Google Cast button |
+  | Hooks | player, remote, state, options for quality, audio and captions |
+  | State | `paused`, `playing`, `started`, `waiting`, `fullscreen`, `duration`, `currentTime`, `volume`, `muted`, `error` |
+  | Remote | play/pause, mute, volume, full screen; a press comes back as `event.request` (`media-play-request`, `media-pause-request`) |
+  | Events | provider change, can play, autoplay refused, volume, time, waiting, playing, pause, error, ended; listeners also for `play`, `pause`, `stalled` |
+  | Player | `play()`, `pause()`, `currentTime`, `duration`, `volume`, `muted`, `playbackRate`, `textTracks`, `audioTracks` |
+  | Provider | `type`, `library`, `config`, `onInstance`, `appendSource`, `removeSource` (`useHlsRecovery.ts`) |
+  | Storage | the start position and saving it; no volume, language or quality |
+  | Page marks | `data-started`, `data-autoplay-error`, `data-stream-type`, `data-controls`, `data-fullscreen`, `data-part="cue"`, `--slider-fill`, `--slider-progress` |
+  | Not used | picture in picture, an AirPlay button, thumbnails, chapters, layouts, keyboard shortcuts, YouTube, Vimeo, DASH, audio gain, caption regions |
+
+- **What differs on purpose:** the words of a subtitle go in as text, never as HTML; a quality picked while Auto already plays it is held; the player also starts in a hidden tab; Google Cast gets the full address of the stream; caption boxes are not placed by the file (neither are they with the old player, whose CSS for it is not loaded).
+- **Known in both players:** the volume and mute kept for the account are set at can-play and then overwritten with full volume (vidstack does that because `playbackPositionStorage` names no volume; the new player does the same to stay equal). The fix is to let the storage answer with them.
+- **Checks so far:** `tests/ownPlayer.test.mjs` (events and their order, old sources, clean-up, with an invented video and hls.js), `tests/cues.test.mjs`; every screen test that plays video also runs with the new player (`-new`).
+- **Parity, still to do:** a recorded list of player events per case, old against new; real streams on LG, Samsung, iPhone, Android and desktop; 4 h of live TV without a stall that the old player does not have.
 - **Done when:** time to first frame and heap are no worse, and the player file is under 40 KB gzip without hls.js (*estimate*, from 123).
 - **Rollback:** the setting.
 

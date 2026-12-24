@@ -10,8 +10,7 @@ import {
   FaChromecast,
 } from '@/components/ui/icons';
 
-// --- Vidstack Native Hooks ---
-import { useMediaState, useMediaRemote } from '@vidstack/react';
+import { useMediaState, useMediaRemote } from '@/player';
 
 import {
   PlayIcon,

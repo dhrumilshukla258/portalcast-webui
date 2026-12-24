@@ -1,6 +1,6 @@
 import React from 'react';
 import { VolumeMutedIcon, VolumeUpIcon } from '@/components/atoms/Icons';
-import { useMediaRemote, useMediaState } from '@vidstack/react';
+import { useMediaRemote, useMediaState } from '@/player';
 
 export const VolumeControl = React.memo(() => {
   const volume = useMediaState('volume');

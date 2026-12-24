@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { createContext, type RefObject } from 'react';
 import type { VideoFitMode, SeekOverlayData } from '@/types';
-import type { MediaProviderAdapter } from '@vidstack/react';
+import type { MediaProviderAdapter } from '@/player/types';
 
 export interface VideoContextType {
   // --- Refs ---

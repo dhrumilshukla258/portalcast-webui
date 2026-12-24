@@ -1,5 +1,5 @@
 import React from 'react';
-import { useMediaState } from '@vidstack/react';
+import { useMediaState } from '@/player';
 import { useVideoContext } from '@/context/video';
 import ActivityIndicator from '@/components/ui/ActivityIndicator';
 

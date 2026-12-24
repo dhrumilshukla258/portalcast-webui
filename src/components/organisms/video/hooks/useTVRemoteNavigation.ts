@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unused-expressions */
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import type { useMediaRemote } from '@vidstack/react';
+import type { MediaRemote } from '@/player/types';
 import type { TvChannelListRef } from '@/components/organisms/channels/TvChannelList';
 import type { EpisodeOverlayRef } from '@/components/organisms/video/EpisodeOverlay';
 import { useVideoContext } from '@/context/video';
@@ -20,7 +20,7 @@ const TV_APP = isTvApp();
 export function useTVRemoteNavigation(
   tvChannelListRef: RefObject<TvChannelListRef | null>,
   episodeOverlayRef: RefObject<EpisodeOverlayRef | null>,
-  remote: ReturnType<typeof useMediaRemote>
+  remote: MediaRemote
 ) {
   const {
     playerContainerRef,

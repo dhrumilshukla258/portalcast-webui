@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useMediaPlayer } from '@vidstack/react';
+import { useMediaPlayer } from '@/player';
 import { PauseIcon, PlayIcon } from '@/components/ui/icons';
 
 /**

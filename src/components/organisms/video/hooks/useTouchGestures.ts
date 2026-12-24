@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useEffect, useRef, type RefObject } from 'react';
-import type { useMediaRemote } from '@vidstack/react';
+import type { MediaRemote } from '@/player/types';
 import { useVideoContext } from '@/context/video';
 
 // Long-press-for-2x-speed + single/double-tap zone handling on the gesture
@@ -10,7 +10,7 @@ import { useVideoContext } from '@/context/video';
 export function useTouchGestures(
   playerContainerRef: RefObject<HTMLDivElement | null>,
   speedBannerRef: RefObject<HTMLDivElement | null>,
-  remote: ReturnType<typeof useMediaRemote>
+  remote: MediaRemote
 ) {
   const { playerRef, controlsVisible, setControlsVisible, handleSkipButtonClick, togglePlay } =
     useVideoContext();
