@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { memo, type CSSProperties, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useTheme, type ThemeId } from '@/themes/theme';
 import { toastStore, type ToastItem, type ToastType } from '@/toast';
 
@@ -179,7 +179,7 @@ const Toast = memo(function Toast({ item, motion }: { item: ToastItem; motion: M
           role="progressbar"
           aria-hidden="false"
           aria-label="notification timer"
-          style={{ animationDuration: `${autoClose}ms`, animationPlayState: running ? 'running' : 'paused' }}
+          style={{ '--ui-toast-time': `${autoClose}ms`, animationPlayState: running ? 'running' : 'paused' } as CSSProperties}
           onAnimationEnd={close}
         />
       </div>

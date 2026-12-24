@@ -767,12 +767,14 @@ html[data-theme='classic'] .ui-selected-episode {
     --ui-toast-mark: #3498db;
     position: relative;
     display: flex;
+    align-items: center;
     justify-content: space-between;
     min-height: 60px;
     margin-bottom: 0.75rem;
     padding: 0.25rem;
     overflow: hidden;
     cursor: pointer;
+    touch-action: none; /* a swipe is ours (Toaster.tsx), not the page's */
     border: 1px solid var(--ui-toast-border);
     border-left: var(--ui-toast-stripe) solid var(--ui-toast-stripe-color, var(--ui-toast-accent));
     border-radius: var(--ui-toast-radius);
@@ -787,6 +789,8 @@ html[data-theme='classic'] .ui-selected-episode {
   .ui-toast--error { --ui-toast-accent: var(--ui-toast-error); --ui-toast-mark: #e74c3c; }
   .ui-toast--warning { --ui-toast-mark: #f1c40f; }
   .ui-toast-body {
+    flex: 1;
+    min-width: 0;
     display: flex;
     align-items: flex-start;
     gap: 0.625rem;
@@ -795,6 +799,7 @@ html[data-theme='classic'] .ui-selected-episode {
     font-size: var(--text-sm);
     font-weight: 500;
   }
+  .ui-toast-body > :last-child { min-width: 0; word-break: break-word; }
   .ui-toast-icon {
     display: flex;
     flex-shrink: 0;
@@ -836,7 +841,7 @@ html[data-theme='classic'] .ui-selected-episode {
     border-bottom-left-radius: 6px;
     opacity: 0.7;
     transform-origin: left;
-    animation: ui-toast-time linear forwards;
+    animation: ui-toast-time var(--ui-toast-time, 4s) linear forwards;
   }
   /* Coming and going (Toaster.tsx adds these). */
   .ui-toast-move { animation-duration: 0.5s; animation-fill-mode: both; }

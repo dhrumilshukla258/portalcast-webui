@@ -422,8 +422,9 @@ html[data-theme='minimal'] .ui-field-input {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
   }
-  /* A guide's progress bar is a clock, not movement: it keeps its programme-long duration. */
+  /* A guide's progress bar and a message's timer are clocks, not movement: they keep their time. */
   html[data-theme='minimal'] .ui-guide-progress { animation-duration: var(--guide-dur, 1ms) !important; }
+  html[data-theme='minimal'] .ui-toast-progress-bar { animation-duration: var(--ui-toast-time, 4s) !important; }
 }
 
 /* Title pages, Apple TV style: plain text and glass over boxes and pills. The hooks are data-ui
