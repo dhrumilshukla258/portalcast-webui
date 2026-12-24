@@ -998,8 +998,9 @@ const FLOW_SESSIONS = {
     await flow(p, 'message', async () => {
       await p.go('#/login');
       for (const theme of ['classic', 'minimal', 'console']) {
-        await p.ev(`window.__before = true; localStorage.setItem('theme', '${theme}'); location.hash = '#/login'; location.reload()`);
-        await p.waitFor(`the sign-in in ${theme}`, `!window.__before && document.documentElement.getAttribute('data-theme') === '${theme}' && !!document.querySelector('input[type="password"]')`, 6000);
+        await p.ev(`localStorage.setItem('theme', '${theme}')`);
+        await p.go(`?theme=${theme}#/login`); // another address each time: a new page, not a change of hash
+        await p.waitFor(`the sign-in in ${theme}`, `document.documentElement.getAttribute('data-theme') === '${theme}' && !!document.querySelector('input[type="password"]')`, 6000);
         await p.ev(`document.querySelector('form').noValidate = true`);
         await p.click('submit button', { sel: 'form button[type="submit"]' });
         await p.waitFor(`the message in ${theme}`, `__t.has({sel:'.ui-toast--error'})`);
