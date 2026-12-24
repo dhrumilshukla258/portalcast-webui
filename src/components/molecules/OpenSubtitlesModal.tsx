@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { toast } from 'react-toastify';
+import { toast } from '@/toast';
 import {
   getOpenSubtitlesStatus,
   linkOpenSubtitles,

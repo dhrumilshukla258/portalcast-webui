@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { toast } from 'react-toastify';
+import { toast } from '@/toast';
 import { api } from '@/api/client';
 import { webPlatformAdapter } from '@/api/platform';
 import { SIGN_IN } from '@/copy';

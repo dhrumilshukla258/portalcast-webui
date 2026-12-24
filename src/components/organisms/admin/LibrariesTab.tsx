@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { toast } from 'react-toastify';
+import { toast } from '@/toast';
 import {
   FolderOpen, Folder, ChevronLeft, Plus, RefreshCw, Trash2, Pencil, X, Film, AlertTriangle, Check,
 } from '@/components/ui/icons';

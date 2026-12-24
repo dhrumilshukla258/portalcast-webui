@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { toast } from 'react-toastify';
+import { toast } from '@/toast';
 import { Check, ChevronRight, X } from '@/components/ui/icons';
 import { getSetupGuide, setSetupGuideDismissed, saveSetting, testJellyfin, type SetupGuide as Guide } from '@/api/endpoints/admin';
 import type { AdminTarget } from '@/components/organisms/admin/AdminOverview';

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { toast } from 'react-toastify';
+import { toast } from '@/toast';
 import { getUsers, createUser, updateUser, deleteUser } from '@/api/endpoints/admin';
 
 export interface UserRecord {

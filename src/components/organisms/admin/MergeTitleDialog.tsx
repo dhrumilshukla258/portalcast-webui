@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { toast } from 'react-toastify';
+import { toast } from '@/toast';
 import { X, Search, Undo2, HardDrive } from '@/components/ui/icons';
 import { getTitleMerges, searchMergeTitles, mergeTitle, undoTitleMerge } from '@/api/endpoints/admin';
 import type { TitleMerges, MergeCandidate } from '@/api/types/admin';

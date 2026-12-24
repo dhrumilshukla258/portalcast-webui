@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { toast } from 'react-toastify';
+import { toast } from '@/toast';
 import { X, Search } from '@/components/ui/icons';
 import { searchMatches, getPortalTitleMatch, setPortalTitleMatch } from '@/api/endpoints/admin';
 import type { TmdbCandidate, PortalTitleMatch } from '@/api/types/admin';

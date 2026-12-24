@@ -8,7 +8,7 @@ import {
   GoogleCastButton,
 } from '@vidstack/react';
 import { ChevronRightIcon, CheckIcon, ChevronLeftIcon, X, ExternalLink, FaChromecast } from '@/components/ui/icons';
-import { toast } from 'react-toastify';
+import { toast } from '@/toast';
 import { absoluteStreamUrl, externalChoices, playlistFile, playlistName, type ExternalChoice } from '@/utils/externalPlayer';
 import { noteTrack } from '@/utils/trackChoice';
 import { subtitleDownloads, subtitleFailureText } from '@/utils/subtitleDownload';

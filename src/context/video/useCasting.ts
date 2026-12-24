@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useCallback } from 'react';
-import { toast } from 'react-toastify';
+import { toast } from '@/toast';
 import { URL_PATHS } from '@/api/config';
 
 // Owns the "cast to device" action — extracted from VideoContext.tsx.

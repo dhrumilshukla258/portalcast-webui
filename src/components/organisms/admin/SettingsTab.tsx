@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { toast } from 'react-toastify';
+import { toast } from '@/toast';
 import { RefreshCw, RotateCcw, Save, Send, Lock, Play } from '@/components/ui/icons';
 import { getSettings, saveSetting, resetSetting, sendTestEmail, getJobs, runJob, testJellyfin } from '@/api/endpoints/admin';
 import type { ServerSetting, SettingsResponse, BackgroundJob } from '@/api/types/admin';

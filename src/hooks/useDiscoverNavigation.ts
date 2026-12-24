@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { toast } from 'react-toastify';
+import { toast } from '@/toast';
 import { DISCOVER } from '@/copy';
 import { getMedia } from '@/api/endpoints/movies';
 import { getSeries } from '@/api/endpoints/series';

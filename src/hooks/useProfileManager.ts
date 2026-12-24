@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useEffect, useState, useRef } from 'react';
-import { toast } from 'react-toastify';
+import { toast } from '@/toast';
 import {
   getProfiles,
   activateProfile,

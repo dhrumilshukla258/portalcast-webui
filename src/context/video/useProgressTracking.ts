@@ -2,7 +2,7 @@
 import { nextEpisodeWindowSeconds } from '@/utils/videoQuality';
 import { finishedRows, playingRows, type PlayingEpisode } from '@/utils/showProgress';
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import { toast } from 'react-toastify';
+import { toast } from '@/toast';
 import { progressWriter } from '@/api/progress';
 import { useEpisodeLookup, resolveAdjacentEpisode } from '@/context/video/useEpisodeLookup';
 import { EPISODES } from '@/copy';

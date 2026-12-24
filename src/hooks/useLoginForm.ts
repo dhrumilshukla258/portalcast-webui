@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { toast } from 'react-toastify';
+import { toast } from '@/toast';
 import { api } from '@/api/client';
 import { SIGN_IN } from '@/copy';
 import { getPasswordChecks, PASSWORD_REGEX } from '@/utils/passwordChecks';

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { toast } from 'react-toastify';
+import { toast } from '@/toast';
 import { getChannelGroups } from '@/api/endpoints/channels';
 import {
   getConfig,
