@@ -996,6 +996,7 @@ const FLOW_SESSIONS = {
     if (p.v.tv) return; // signs in by code; the message is the same part
     await p.open(false);
     await flow(p, 'message', async () => {
+      await p.go('#/login');
       for (const theme of ['classic', 'minimal', 'console']) {
         await p.ev(`window.__before = true; localStorage.setItem('theme', '${theme}'); location.hash = '#/login'; location.reload()`);
         await p.waitFor(`the sign-in in ${theme}`, `!window.__before && document.documentElement.getAttribute('data-theme') === '${theme}' && !!document.querySelector('input[type="password"]')`, 6000);
